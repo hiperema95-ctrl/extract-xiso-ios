@@ -75,6 +75,45 @@ int xiso_rewrite_optimized(
     void *user_data
 );
 
+typedef struct {
+    char name[256];
+    char full_path[1024];
+    char display_title[128]; /* Decoded STFS title or Xbox 360 category label */
+    char title_id[16];       /* 8-char hex Title ID if STFS or TitleID folder */
+    char category_label[64]; /* e.g. "Games on Demand", "DLC", "Title Update", "Hidden System" */
+    uint32_t content_type;   /* STFS content type (0x7000, 0x4000, 0x0002 DLC, etc.) */
+    uint64_t size_bytes;
+    bool is_directory;
+    bool is_hidden;          /* FAT32 UF_HIDDEN or dotfile */
+    bool is_god_data_dir;    /* True if directory contains Data0000 (SVOD -> XISO ready) */
+    bool has_sibling_god_data; /* True if STFS header file has sibling <name>.data/Data0000 */
+    char god_data_path[1024]; /* Direct path to .data folder if convertible to XISO */
+    uint32_t god_chunk_count;
+} xiso_usb_item_t;
+
+/* Read Xbox 360 USB drive label from name.txt (UTF-16BE/LE or UTF-8) if present */
+int xiso_read_usb_label(
+    const char *usb_root_path,
+    char *out_label,
+    size_t out_label_size
+);
+
+/* Fast single-level POSIX directory listing that REVEALS FAT32 hidden Xbox 360 folders (Content, Xbox360) */
+int xiso_list_usb_directory(
+    const char *dir_path,
+    xiso_usb_item_t *out_items,
+    uint32_t max_items,
+    uint32_t *out_count
+);
+
+/* Stream-copy a single file or entire folder (e.g. DLC / Title Update / Save) from USB directly to iPhone */
+int xiso_copy_usb_item_to_local(
+    const char *src_path,
+    const char *dest_path,
+    xiso_progress_cb progress_cb,
+    void *user_data
+);
+
 /* Scan an Xbox 360 formatted USB drive / Content directory for GOD & Installed Disc packages */
 int xiso_scan_usb_god_games(
     const char *root_path,

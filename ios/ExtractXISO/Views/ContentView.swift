@@ -64,9 +64,11 @@ struct L10nStrings {
     let changeFolderButton: String
     let convertToXisoButton: String
     let createFromFolderButton: String
+    let downloadButton: String
+    let downloadFolderButton: String
     let openCreatedIsoButton: String
-    let scanningUsbStatus: String
     let savedOnIphoneLabel: String
+    let emptyFolderLabel: String
 }
 
 func resolveIOSLanguageCode(_ choice: String) -> String {
@@ -82,8 +84,7 @@ func resolveIOSLanguageCode(_ choice: String) -> String {
     if target.hasPrefix("zh") {
         return "zh-Hans"
     }
-    let prefix = String(target.split(separator: "-").first ?? "en")
-    return prefix
+    return String(target.split(separator: "-").first ?? "en")
 }
 
 func getLocalizedStrings(for choice: String) -> L10nStrings {
@@ -107,16 +108,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Chiudi",
             readingStatus: "Lettura struttura XDVDFS...",
             tabExtract: "Estrai XISO",
-            tabUsbCreate: "USB Xbox → XISO",
-            usbEmptyTitle: "Crea XISO da Chiavetta Xbox",
-            usbEmptySubtitle: "Connetti la chiavetta USB formattata su Xbox all'iPhone e selezionala (cartella Content, .data o cartella gioco) per convertire e salvare il file XISO direttamente su iPhone.",
+            tabUsbCreate: "USB Xbox 360",
+            usbEmptyTitle: "Esplora Chiavetta USB Xbox 360",
+            usbEmptySubtitle: "Seleziona la chiavetta USB formattata su Xbox per visualizzare tutte le cartelle nascoste (Content, giochi, DLC, aggiornamenti), convertire in XISO o scaricare singoli file su iPhone.",
             selectUsbFolderButton: "Seleziona Chiavetta USB / Cartella",
             changeFolderButton: "Cambia",
-            convertToXisoButton: "Crea XISO",
-            createFromFolderButton: "Crea File XISO da Cartella (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Rendi questa cartella XISO",
+            downloadButton: "Scarica",
+            downloadFolderButton: "Scarica Cartella",
             openCreatedIsoButton: "Apri XISO",
-            scanningUsbStatus: "Scansione chiavetta Xbox USB...",
-            savedOnIphoneLabel: "Salvato su iPhone"
+            savedOnIphoneLabel: "Salvato su iPhone",
+            emptyFolderLabel: "Cartella vuota"
         )
     case "es":
         return L10nStrings(
@@ -136,16 +139,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Cerrar",
             readingStatus: "Leyendo estructura XDVDFS...",
             tabExtract: "Extraer XISO",
-            tabUsbCreate: "USB Xbox → XISO",
-            usbEmptyTitle: "Crear XISO desde USB Xbox",
-            usbEmptySubtitle: "Conecta la memoria USB formateada en Xbox al iPhone y selecciónala (Content, .data o carpeta de juego) para guardar el archivo XISO directamente en el iPhone.",
+            tabUsbCreate: "USB Xbox 360",
+            usbEmptyTitle: "Explorar USB Xbox 360",
+            usbEmptySubtitle: "Selecciona la unidad USB formateada en Xbox para ver todas las carpetas ocultas (Content, juegos, DLC), convertir a XISO o descargar archivos directamente en el iPhone.",
             selectUsbFolderButton: "Seleccionar USB / Carpeta",
             changeFolderButton: "Cambiar",
-            convertToXisoButton: "Crear XISO",
-            createFromFolderButton: "Crear XISO desde carpeta (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Convertir carpeta a XISO",
+            downloadButton: "Descargar",
+            downloadFolderButton: "Descargar Carpeta",
             openCreatedIsoButton: "Abrir XISO",
-            scanningUsbStatus: "Escaneando USB Xbox...",
-            savedOnIphoneLabel: "Guardado en iPhone"
+            savedOnIphoneLabel: "Guardado en iPhone",
+            emptyFolderLabel: "Carpeta vacía"
         )
     case "fr":
         return L10nStrings(
@@ -165,16 +170,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Fermer",
             readingStatus: "Lecture de la structure XDVDFS...",
             tabExtract: "Extraire XISO",
-            tabUsbCreate: "USB Xbox → XISO",
-            usbEmptyTitle: "Créer XISO depuis clé USB Xbox",
-            usbEmptySubtitle: "Connectez la clé USB formatée sur Xbox à l'iPhone et sélectionnez-la (Content, .data ou dossier de jeu) pour enregistrer le fichier XISO sur l'iPhone.",
-            selectUsbFolderButton: "Sélectionner clé USB / Dossier",
+            tabUsbCreate: "USB Xbox 360",
+            usbEmptyTitle: "Explorer clé USB Xbox 360",
+            usbEmptySubtitle: "Sélectionnez votre clé USB Xbox pour afficher les dossiers cachés (Content, jeux, DLC), convertir en XISO ou télécharger des fichiers sur iPhone.",
+            selectUsbFolderButton: "Sélectionner USB / Dossier",
             changeFolderButton: "Changer",
-            convertToXisoButton: "Créer XISO",
-            createFromFolderButton: "Créer XISO depuis le dossier (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Convertir dossier en XISO",
+            downloadButton: "Télécharger",
+            downloadFolderButton: "Télécharger Dossier",
             openCreatedIsoButton: "Ouvrir XISO",
-            scanningUsbStatus: "Analyse de la clé USB Xbox...",
-            savedOnIphoneLabel: "Enregistré sur iPhone"
+            savedOnIphoneLabel: "Enregistré sur iPhone",
+            emptyFolderLabel: "Dossier vide"
         )
     case "de":
         return L10nStrings(
@@ -194,16 +201,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Schließen",
             readingStatus: "Lese XDVDFS-Struktur...",
             tabExtract: "XISO Extrahieren",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "XISO von Xbox-USB erstellen",
-            usbEmptySubtitle: "Schließen Sie den Xbox-formatierten USB-Stick an das iPhone an und wählen Sie ihn (Content, .data oder Spieleordner), um die XISO direkt auf dem iPhone zu speichern.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USB durchsuchen",
+            usbEmptySubtitle: "Wählen Sie Ihren Xbox-USB-Stick aus, um versteckte Ordner (Content, Spiele, DLCs) anzuzeigen, in XISO umzuwandeln oder Dateien direkt herunterzuladen.",
             selectUsbFolderButton: "USB-Stick / Ordner wählen",
             changeFolderButton: "Ändern",
-            convertToXisoButton: "XISO erstellen",
-            createFromFolderButton: "XISO aus Ordner erstellen (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Ordner als XISO erstellen",
+            downloadButton: "Download",
+            downloadFolderButton: "Ordner laden",
             openCreatedIsoButton: "XISO öffnen",
-            scanningUsbStatus: "Durchsuche Xbox-USB-Stick...",
-            savedOnIphoneLabel: "Auf iPhone gespeichert"
+            savedOnIphoneLabel: "Auf iPhone gespeichert",
+            emptyFolderLabel: "Leerer Ordner"
         )
     case "pt":
         return L10nStrings(
@@ -223,16 +232,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Fechar",
             readingStatus: "Lendo estrutura XDVDFS...",
             tabExtract: "Extrair XISO",
-            tabUsbCreate: "USB Xbox → XISO",
-            usbEmptyTitle: "Criar XISO do USB Xbox",
-            usbEmptySubtitle: "Conecte o pendrive formatado no Xbox ao iPhone e selecione-o (Content, .data ou pasta do jogo) para salvar o XISO diretamente no iPhone.",
+            tabUsbCreate: "USB Xbox 360",
+            usbEmptyTitle: "Explorar USB Xbox 360",
+            usbEmptySubtitle: "Selecione o pendrive Xbox para ver pastas ocultas (Content, jogos, DLCs), converter em XISO ou baixar arquivos diretamente no iPhone.",
             selectUsbFolderButton: "Selecionar USB / Pasta",
             changeFolderButton: "Alterar",
-            convertToXisoButton: "Criar XISO",
-            createFromFolderButton: "Criar XISO da Pasta (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Converter pasta em XISO",
+            downloadButton: "Baixar",
+            downloadFolderButton: "Baixar Pasta",
             openCreatedIsoButton: "Abrir XISO",
-            scanningUsbStatus: "Verificando USB Xbox...",
-            savedOnIphoneLabel: "Salvo no iPhone"
+            savedOnIphoneLabel: "Salvo no iPhone",
+            emptyFolderLabel: "Pasta vazia"
         )
     case "ru":
         return L10nStrings(
@@ -252,16 +263,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Закрыть",
             readingStatus: "Чтение структуры XDVDFS...",
             tabExtract: "Извлечь XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Создать XISO с USB Xbox",
-            usbEmptySubtitle: "Подключите USB-накопитель Xbox к iPhone и выберите его (Content, .data или папку игры) для сохранения XISO на iPhone.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Обзор USB Xbox 360",
+            usbEmptySubtitle: "Выберите USB-накопитель Xbox для просмотра скрытых папок (Content, игры, DLC), создания XISO или загрузки файлов на iPhone.",
             selectUsbFolderButton: "Выбрать USB / Папку",
             changeFolderButton: "Изменить",
-            convertToXisoButton: "Создать XISO",
-            createFromFolderButton: "Создать XISO из папки (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Создать XISO из папки",
+            downloadButton: "Скачать",
+            downloadFolderButton: "Скачать папку",
             openCreatedIsoButton: "Открыть XISO",
-            scanningUsbStatus: "Сканирование Xbox USB...",
-            savedOnIphoneLabel: "Сохранено на iPhone"
+            savedOnIphoneLabel: "Сохранено на iPhone",
+            emptyFolderLabel: "Пустая папка"
         )
     case "ja":
         return L10nStrings(
@@ -281,16 +294,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "閉じる",
             readingStatus: "XDVDFS構造を読み込み中...",
             tabExtract: "XISO展開",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Xbox USBからXISO作成",
-            usbEmptySubtitle: "XboxでフォーマットしたUSBメモリをiPhoneに接続して選択（Content、.data、またはゲームフォルダ）し、XISOを直接iPhoneに保存します。",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USBエクスプローラー",
+            usbEmptySubtitle: "XboxフォーマットのUSBを選択し、隠しフォルダ（Content、ゲーム、DLC）を閲覧してXISO変換またはiPhoneへ直接ダウンロードできます。",
             selectUsbFolderButton: "USBメモリ / フォルダを選択",
             changeFolderButton: "変更",
-            convertToXisoButton: "XISO作成",
-            createFromFolderButton: "フォルダからXISO作成 (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "このフォルダをXISO化",
+            downloadButton: "ダウンロード",
+            downloadFolderButton: "フォルダを保存",
             openCreatedIsoButton: "XISOを開く",
-            scanningUsbStatus: "Xbox USBをスキャン中...",
-            savedOnIphoneLabel: "iPhoneに保存済み"
+            savedOnIphoneLabel: "iPhoneに保存済み",
+            emptyFolderLabel: "空のフォルダ"
         )
     case "zh-Hans":
         return L10nStrings(
@@ -310,16 +325,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "关闭",
             readingStatus: "正在读取 XDVDFS 结构...",
             tabExtract: "提取 XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "从 Xbox U 盘创建 XISO",
-            usbEmptySubtitle: "将 Xbox 格式化的 U 盘连接到 iPhone 并选择它（Content、.data 或游戏文件夹），即可直接转换并保存 XISO 到 iPhone。",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "浏览 Xbox 360 USB",
+            usbEmptySubtitle: "选择 Xbox U 盘以显示隐藏目录（Content、游戏、DLC），按需转换为 XISO 或直接下载文件到 iPhone。",
             selectUsbFolderButton: "选择 USB / 文件夹",
             changeFolderButton: "更改",
-            convertToXisoButton: "生成 XISO",
-            createFromFolderButton: "从文件夹创建 XISO (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "将此文件夹转为 XISO",
+            downloadButton: "下载",
+            downloadFolderButton: "下载文件夹",
             openCreatedIsoButton: "打开 XISO",
-            scanningUsbStatus: "正在扫描 Xbox U 盘...",
-            savedOnIphoneLabel: "已保存到 iPhone"
+            savedOnIphoneLabel: "已保存到 iPhone",
+            emptyFolderLabel: "空文件夹"
         )
     case "zh-Hant":
         return L10nStrings(
@@ -339,16 +356,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "關閉",
             readingStatus: "正在讀取 XDVDFS 結構...",
             tabExtract: "擷取 XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "從 Xbox USB 建立 XISO",
-            usbEmptySubtitle: "將 Xbox 格式化的隨身碟連接到 iPhone 並選擇它（Content、.data 或遊戲資料夾），即可直接儲存 XISO 至 iPhone。",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "瀏覽 Xbox 360 USB",
+            usbEmptySubtitle: "選擇 Xbox 隨身碟以顯示隱藏目錄（Content、遊戲、DLC），自由轉換為 XISO 或直接下載檔案到 iPhone。",
             selectUsbFolderButton: "選擇 USB / 資料夾",
             changeFolderButton: "變更",
-            convertToXisoButton: "建立 XISO",
-            createFromFolderButton: "從資料夾建立 XISO (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "將此資料夾轉為 XISO",
+            downloadButton: "下載",
+            downloadFolderButton: "下載資料夾",
             openCreatedIsoButton: "開啟 XISO",
-            scanningUsbStatus: "正在掃描 Xbox USB...",
-            savedOnIphoneLabel: "已儲存至 iPhone"
+            savedOnIphoneLabel: "已儲存至 iPhone",
+            emptyFolderLabel: "空資料夾"
         )
     case "ko":
         return L10nStrings(
@@ -368,16 +387,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "닫기",
             readingStatus: "XDVDFS 구조 읽는 중...",
             tabExtract: "XISO 추출",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Xbox USB에서 XISO 생성",
-            usbEmptySubtitle: "Xbox 포맷 USB 드라이브를 iPhone에 연결하고 선택(Content, .data 또는 게임 폴더)하여 XISO를 iPhone에 바로 저장하세요.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USB 탐색기",
+            usbEmptySubtitle: "Xbox 포맷 USB를 선택하여 숨겨진 Content 폴더, 게임, DLC를 확인하고 XISO로 변환하거나 iPhone에 직접 다운로드하세요.",
             selectUsbFolderButton: "USB / 폴더 선택",
             changeFolderButton: "변경",
-            convertToXisoButton: "XISO 생성",
-            createFromFolderButton: "폴더에서 XISO 생성 (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "이 폴더를 XISO로 생성",
+            downloadButton: "다운로드",
+            downloadFolderButton: "폴더 다운로드",
             openCreatedIsoButton: "XISO 열기",
-            scanningUsbStatus: "Xbox USB 스캔 중...",
-            savedOnIphoneLabel: "iPhone에 저장됨"
+            savedOnIphoneLabel: "iPhone에 저장됨",
+            emptyFolderLabel: "빈 폴더"
         )
     case "ar":
         return L10nStrings(
@@ -397,16 +418,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "إغلاق",
             readingStatus: "جاري قراءة بنية XDVDFS...",
             tabExtract: "استخراج XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "إنشاء XISO من فلاش Xbox",
-            usbEmptySubtitle: "وصّل فلاش USB الخاص بـ Xbox بجهاز iPhone واختره (Content أو .data أو مجلد اللعبة) لحفظ ملف XISO مباشرة على iPhone.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "مستكشف Xbox 360 USB",
+            usbEmptySubtitle: "اختر فلاش Xbox لعرض المجلدات المخفية (Content والألعاب وDLC) وتحويلها إلى XISO أو تنزيل الملفات مباشرة على iPhone.",
             selectUsbFolderButton: "اختر USB / مجلد",
             changeFolderButton: "تغيير",
-            convertToXisoButton: "إنشاء XISO",
-            createFromFolderButton: "إنشاء XISO من مجلد (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "تحويل هذا المجلد إلى XISO",
+            downloadButton: "تنزيل",
+            downloadFolderButton: "تنزيل المجلد",
             openCreatedIsoButton: "فتح XISO",
-            scanningUsbStatus: "جاري فحص Xbox USB...",
-            savedOnIphoneLabel: "تم الحفظ على iPhone"
+            savedOnIphoneLabel: "تم الحفظ على iPhone",
+            emptyFolderLabel: "مجلد فارغ"
         )
     case "hi":
         return L10nStrings(
@@ -414,28 +437,30 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             languageSectionTitle: "ऐप की भाषा",
             searchLanguagePlaceholder: "भाषा खोजें...",
             openIsoButton: "XISO फ़ाइल खोलें",
-            emptyTitle: "कोई XISO फ़ाइल नहीं खुली है",
-            emptySubtitle: "फ़ाइलें ब्राउज़ करने और निकालने के लिए Files ऐप से Xbox या Xbox 360 (.iso / .xiso) इमेज चुनें।",
-            searchFilesPlaceholder: "फ़ाइलें खोजें...",
-            backButton: "पीछे",
+            emptyTitle: "कोई XISO फ़ाइल नहीं खुली",
+            emptySubtitle: "फ़ाइलें ब्राउज़ करने और निकालने के लिए Files ऐप से Xbox या Xbox 360 इमेज (.iso / .xiso) चुनें।",
+            searchFilesPlaceholder: "XISO में फ़ाइलें खोजें...",
+            backButton: "वापस",
             folderLabel: "फ़ोल्डर",
             sectorLabel: "सेक्टर",
             filesCountLabel: "फ़ाइलें",
-            extractAllButton: "फ़ोल्डर में सभी निकालें (-x)",
+            extractAllButton: "सभी को फ़ोल्डर में निकालें (-x)",
             saveToFilesButton: "Files में सहेजें",
             doneButton: "बंद करें",
             readingStatus: "XDVDFS संरचना पढ़ी जा रही है...",
             tabExtract: "XISO निकालें",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Xbox USB से XISO बनाएं",
-            usbEmptySubtitle: "iPhone पर Xbox USB ड्राइव कनेक्ट करें और इसे चुनें (Content, .data या गेम फ़ोल्डर) ताकि XISO सीधे iPhone पर सहेजा जा सके।",
-            selectUsbFolderButton: "USB / फ़ोल्डर चुनें",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USB एक्सप्लोरर",
+            usbEmptySubtitle: "छिपे हुए फ़ोल्डर (Content, गेम्स, DLC) देखने, XISO बनाने या फ़ाइलें सीधे iPhone पर डाउनलोड करने के लिए Xbox USB चुनें।",
+            selectUsbFolderButton: "Xbox USB / फ़ोल्डर चुनें",
             changeFolderButton: "बदलें",
-            convertToXisoButton: "XISO बनाएं",
-            createFromFolderButton: "फ़ोल्डर से XISO बनाएं (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "इस फ़ोल्डर को XISO बनाएं",
+            downloadButton: "डाउनलोड",
+            downloadFolderButton: "फ़ोल्डर डाउनलोड करें",
             openCreatedIsoButton: "XISO खोलें",
-            scanningUsbStatus: "Xbox USB स्कैन हो रहा है...",
-            savedOnIphoneLabel: "iPhone पर सहेजा गया"
+            savedOnIphoneLabel: "iPhone पर सहेजा गया",
+            emptyFolderLabel: "खाली फ़ोल्डर"
         )
     case "tr":
         return L10nStrings(
@@ -443,38 +468,40 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             languageSectionTitle: "Uygulama Dili",
             searchLanguagePlaceholder: "Dil ara...",
             openIsoButton: "XISO Dosyası Aç",
-            emptyTitle: "Açık XISO dosyası yok",
-            emptySubtitle: "Dosyaları çıkartmak için Dosyalar uygulamasından bir Xbox veya Xbox 360 (.iso / .xiso) kalıbı seçin.",
-            searchFilesPlaceholder: "Dosya ara...",
+            emptyTitle: "Açık XISO Dosyası Yok",
+            emptySubtitle: "Dosyaları incelemek ve çıkarmak için Dosyalar uygulamasından bir Xbox veya Xbox 360 imajı (.iso / .xiso) seçin.",
+            searchFilesPlaceholder: "XISO içinde dosya ara...",
             backButton: "Geri",
             folderLabel: "Klasör",
             sectorLabel: "Sektör",
             filesCountLabel: "dosya",
-            extractAllButton: "Tümünü Klasöre Çıkart (-x)",
+            extractAllButton: "Tümünü Klasöre Çıkar (-x)",
             saveToFilesButton: "Dosyalara Kaydet",
             doneButton: "Kapat",
             readingStatus: "XDVDFS yapısı okunuyor...",
-            tabExtract: "XISO Çıkart",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Xbox USB'den XISO Oluştur",
-            usbEmptySubtitle: "Xbox formatlı USB belleği iPhone'a bağlayın ve seçin (Content, .data veya oyun klasörü); XISO doğrudan iPhone'a kaydedilir.",
-            selectUsbFolderButton: "USB / Klasör Seç",
+            tabExtract: "XISO Çıkar",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USB Gezgini",
+            usbEmptySubtitle: "Gizli klasörleri (Content, oyunlar, DLC) görmek, XISO oluşturmak veya dosyaları iPhone'a indirmek için Xbox USB belleğinizi seçin.",
+            selectUsbFolderButton: "Xbox USB / Klasör Seç",
             changeFolderButton: "Değiştir",
-            convertToXisoButton: "XISO Oluştur",
-            createFromFolderButton: "Klasörden XISO Oluştur (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Bu Klasörü XISO Yap",
+            downloadButton: "İndir",
+            downloadFolderButton: "Klasörü İndir",
             openCreatedIsoButton: "XISO Aç",
-            scanningUsbStatus: "Xbox USB taranıyor...",
-            savedOnIphoneLabel: "iPhone'a Kaydedildi"
+            savedOnIphoneLabel: "iPhone'a kaydedildi",
+            emptyFolderLabel: "Boş klasör"
         )
     case "nl":
         return L10nStrings(
             settingsTitle: "Instellingen",
-            languageSectionTitle: "Apptaal",
-            searchLanguagePlaceholder: "Zoek taal...",
+            languageSectionTitle: "App-taal",
+            searchLanguagePlaceholder: "Taal zoeken...",
             openIsoButton: "XISO-bestand openen",
             emptyTitle: "Geen XISO-bestand geopend",
-            emptySubtitle: "Selecteer een Xbox- of Xbox 360-image (.iso / .xiso) in de Bestanden-app om bestanden uit te pakken.",
-            searchFilesPlaceholder: "Bestanden zoeken...",
+            emptySubtitle: "Selecteer een Xbox- of Xbox 360-schijfkopie (.iso / .xiso) in de Bestanden-app om bestanden te verkennen en uit te pakken.",
+            searchFilesPlaceholder: "Bestanden zoeken in XISO...",
             backButton: "Terug",
             folderLabel: "Map",
             sectorLabel: "Sector",
@@ -484,16 +511,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Sluiten",
             readingStatus: "XDVDFS-structuur lezen...",
             tabExtract: "XISO Uitpakken",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "XISO maken van Xbox USB",
-            usbEmptySubtitle: "Sluit je Xbox-USB-stick aan op de iPhone en selecteer deze (Content, .data of spelmap) om de XISO op je iPhone op te slaan.",
-            selectUsbFolderButton: "Selecteer USB / Map",
-            changeFolderButton: "Wijzig",
-            convertToXisoButton: "Maak XISO",
-            createFromFolderButton: "Maak XISO van map (-c)",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USB Verkenner",
+            usbEmptySubtitle: "Selecteer je Xbox-USB-stick om verborgen mappen (Content, games, DLC) te bekijken, naar XISO te converteren of bestanden te downloaden.",
+            selectUsbFolderButton: "Selecteer Xbox USB / Map",
+            changeFolderButton: "Wijzigen",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Maak XISO van deze map",
+            downloadButton: "Download",
+            downloadFolderButton: "Download map",
             openCreatedIsoButton: "Open XISO",
-            scanningUsbStatus: "Xbox USB scannen...",
-            savedOnIphoneLabel: "Opgeslagen op iPhone"
+            savedOnIphoneLabel: "Opgeslagen op iPhone",
+            emptyFolderLabel: "Lege map"
         )
     case "pl":
         return L10nStrings(
@@ -502,27 +531,29 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             searchLanguagePlaceholder: "Szukaj języka...",
             openIsoButton: "Otwórz plik XISO",
             emptyTitle: "Nie otwarto pliku XISO",
-            emptySubtitle: "Wybierz obraz płyty Xbox lub Xbox 360 (.iso / .xiso) z aplikacji Pliki, aby przeglądać i wypakować pliki.",
-            searchFilesPlaceholder: "Szukaj plików...",
+            emptySubtitle: "Wybierz obraz płyty Xbox lub Xbox 360 (.iso / .xiso) z aplikacji Pliki, aby przeglądać i wyodrębniać pliki.",
+            searchFilesPlaceholder: "Szukaj plików w XISO...",
             backButton: "Wstecz",
             folderLabel: "Folder",
             sectorLabel: "Sektor",
-            filesCountLabel: "plików",
-            extractAllButton: "Wypakuj wszystko do folderu (-x)",
+            filesCountLabel: "pliki",
+            extractAllButton: "Wyodrębnij wszystko do folderu (-x)",
             saveToFilesButton: "Zapisz w Plikach",
             doneButton: "Zamknij",
             readingStatus: "Odczytywanie struktury XDVDFS...",
-            tabExtract: "Wypakuj XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Utwórz XISO z USB Xbox",
-            usbEmptySubtitle: "Podłącz pendrive sformatowany na Xbox do iPhone'a i wybierz go (Content, .data lub folder gry), aby zapisać plik XISO na iPhonie.",
+            tabExtract: "Wyodrębnij XISO",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Eksplorator USB Xbox 360",
+            usbEmptySubtitle: "Wybierz dysk USB sformatowany na Xbox, aby zobaczyć ukryte foldery (Content, gry, DLC), konwertować do XISO lub pobierać pliki.",
             selectUsbFolderButton: "Wybierz USB / Folder",
             changeFolderButton: "Zmień",
-            convertToXisoButton: "Utwórz XISO",
-            createFromFolderButton: "Utwórz XISO z folderu (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Utwórz XISO z folderu",
+            downloadButton: "Pobierz",
+            downloadFolderButton: "Pobierz folder",
             openCreatedIsoButton: "Otwórz XISO",
-            scanningUsbStatus: "Skanowanie Xbox USB...",
-            savedOnIphoneLabel: "Zapisano na iPhonie"
+            savedOnIphoneLabel: "Zapisano na iPhone",
+            emptyFolderLabel: "Pusty folder"
         )
     case "sv":
         return L10nStrings(
@@ -531,8 +562,8 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             searchLanguagePlaceholder: "Sök språk...",
             openIsoButton: "Öppna XISO-fil",
             emptyTitle: "Ingen XISO-fil öppen",
-            emptySubtitle: "Välj en Xbox- eller Xbox 360-avbildning (.iso / .xiso) i Filer-appen för att extrahera filer.",
-            searchFilesPlaceholder: "Sök filer...",
+            emptySubtitle: "Välj en Xbox- eller Xbox 360-skivavbildning (.iso / .xiso) från Filer-appen för att bläddra och extrahera.",
+            searchFilesPlaceholder: "Sök filer i XISO...",
             backButton: "Tillbaka",
             folderLabel: "Mapp",
             sectorLabel: "Sektor",
@@ -542,45 +573,49 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Stäng",
             readingStatus: "Läser XDVDFS-struktur...",
             tabExtract: "Extrahera XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Skapa XISO från Xbox USB",
-            usbEmptySubtitle: "Anslut ditt Xbox-formaterade USB-minne till iPhone och välj det (Content, .data eller spelmapp) för att spara XISO direkt på iPhone.",
-            selectUsbFolderButton: "Välj USB / Mapp",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USB-utforskare",
+            usbEmptySubtitle: "Välj din Xbox-formaterade USB-enhet för att visa dolda mappar (Content, spel, DLC), konvertera till XISO eller ladda ner filer.",
+            selectUsbFolderButton: "Välj Xbox USB / Mapp",
             changeFolderButton: "Ändra",
-            convertToXisoButton: "Skapa XISO",
-            createFromFolderButton: "Skapa XISO från mapp (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Gör mappen till XISO",
+            downloadButton: "Ladda ner",
+            downloadFolderButton: "Ladda ner mapp",
             openCreatedIsoButton: "Öppna XISO",
-            scanningUsbStatus: "Skannar Xbox USB...",
-            savedOnIphoneLabel: "Sparad på iPhone"
+            savedOnIphoneLabel: "Sparad på iPhone",
+            emptyFolderLabel: "Tom mapp"
         )
     case "uk":
         return L10nStrings(
             settingsTitle: "Налаштування",
-            languageSectionTitle: "Мова застосунку",
+            languageSectionTitle: "Мова додатку",
             searchLanguagePlaceholder: "Пошук мови...",
-            openIsoButton: "Відкрити XISO",
+            openIsoButton: "Відкрити файл XISO",
             emptyTitle: "Файл XISO не відкрито",
-            emptySubtitle: "Виберіть образ диска Xbox або Xbox 360 (.iso / .xiso) у програмі «Файли» для перегляду та видобування.",
-            searchFilesPlaceholder: "Пошук файлів...",
+            emptySubtitle: "Виберіть образ диска Xbox або Xbox 360 (.iso / .xiso) з додатку Файли для перегляду та розпакування.",
+            searchFilesPlaceholder: "Пошук файлів у XISO...",
             backButton: "Назад",
             folderLabel: "Папка",
             sectorLabel: "Сектор",
             filesCountLabel: "файлів",
-            extractAllButton: "Видобути все в папку (-x)",
+            extractAllButton: "Розпакувати все в папку (-x)",
             saveToFilesButton: "Зберегти у Файли",
             doneButton: "Закрити",
             readingStatus: "Читання структури XDVDFS...",
-            tabExtract: "Видобути XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Створити XISO з Xbox USB",
-            usbEmptySubtitle: "Підключіть флешку Xbox до iPhone та виберіть її (Content, .data або папку гри), щоб зберегти XISO прямо на iPhone.",
+            tabExtract: "Розпакувати XISO",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Провідник USB Xbox 360",
+            usbEmptySubtitle: "Виберіть USB-накопичувач Xbox, щоб переглядати приховані папки (Content, ігри, DLC), створювати XISO або завантажувати файли.",
             selectUsbFolderButton: "Вибрати USB / Папку",
             changeFolderButton: "Змінити",
-            convertToXisoButton: "Створити XISO",
-            createFromFolderButton: "Створити XISO з папки (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Створити XISO з папки",
+            downloadButton: "Завантажити",
+            downloadFolderButton: "Завантажити папку",
             openCreatedIsoButton: "Відкрити XISO",
-            scanningUsbStatus: "Сканування Xbox USB...",
-            savedOnIphoneLabel: "Збережено на iPhone"
+            savedOnIphoneLabel: "Збережено на iPhone",
+            emptyFolderLabel: "Порожня папка"
         )
     case "vi":
         return L10nStrings(
@@ -590,7 +625,7 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             openIsoButton: "Mở tệp XISO",
             emptyTitle: "Chưa mở tệp XISO",
             emptySubtitle: "Chọn tệp ảnh đĩa Xbox hoặc Xbox 360 (.iso / .xiso) từ ứng dụng Tệp để duyệt và giải nén.",
-            searchFilesPlaceholder: "Tìm kiếm tệp...",
+            searchFilesPlaceholder: "Tìm tệp trong XISO...",
             backButton: "Quay lại",
             folderLabel: "Thư mục",
             sectorLabel: "Sector",
@@ -600,16 +635,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Đóng",
             readingStatus: "Đang đọc cấu trúc XDVDFS...",
             tabExtract: "Giải nén XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Tạo XISO từ USB Xbox",
-            usbEmptySubtitle: "Kết nối USB định dạng Xbox với iPhone và chọn nó (Content, .data hoặc thư mục game) để lưu tệp XISO trực tiếp trên iPhone.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Trình duyệt USB Xbox 360",
+            usbEmptySubtitle: "Chọn USB Xbox để xem thư mục ẩn (Content, trò chơi, DLC), chuyển đổi sang XISO hoặc tải tệp về iPhone.",
             selectUsbFolderButton: "Chọn USB / Thư mục",
             changeFolderButton: "Đổi",
-            convertToXisoButton: "Tạo XISO",
-            createFromFolderButton: "Tạo XISO từ thư mục (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Tạo XISO từ thư mục",
+            downloadButton: "Tải về",
+            downloadFolderButton: "Tải thư mục",
             openCreatedIsoButton: "Mở XISO",
-            scanningUsbStatus: "Đang quét USB Xbox...",
-            savedOnIphoneLabel: "Đã lưu trên iPhone"
+            savedOnIphoneLabel: "Đã lưu trên iPhone",
+            emptyFolderLabel: "Thư mục trống"
         )
     case "th":
         return L10nStrings(
@@ -617,28 +654,30 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             languageSectionTitle: "ภาษาของแอป",
             searchLanguagePlaceholder: "ค้นหาภาษา...",
             openIsoButton: "เปิดไฟล์ XISO",
-            emptyTitle: "ไม่ได้เปิดไฟล์ XISO",
-            emptySubtitle: "เลือกไฟล์ Xbox หรือ Xbox 360 (.iso / .xiso) จากแอปไฟล์เพื่อสำรวจและแตกไฟล์",
-            searchFilesPlaceholder: "ค้นหาไฟล์...",
+            emptyTitle: "ยังไม่ได้เปิดไฟล์ XISO",
+            emptySubtitle: "เลือกไฟล์อิมเมจแผ่น Xbox หรือ Xbox 360 (.iso / .xiso) จากแอปไฟล์เพื่อเรียกดูและแตกไฟล์",
+            searchFilesPlaceholder: "ค้นหาไฟล์ใน XISO...",
             backButton: "ย้อนกลับ",
             folderLabel: "โฟลเดอร์",
             sectorLabel: "เซกเตอร์",
             filesCountLabel: "ไฟล์",
             extractAllButton: "แตกไฟล์ทั้งหมดลงโฟลเดอร์ (-x)",
-            saveToFilesButton: "บันทึกไปยังแอปไฟล์",
+            saveToFilesButton: "บันทึกไปยังไฟล์",
             doneButton: "ปิด",
             readingStatus: "กำลังอ่านโครงสร้าง XDVDFS...",
             tabExtract: "แตกไฟล์ XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "สร้าง XISO จาก Xbox USB",
-            usbEmptySubtitle: "เชื่อมต่อแฟลชไดรฟ์ Xbox เข้ากับ iPhone แล้วเลือกโฟลเดอร์ (Content, .data หรือโฟลเดอร์เกม) เพื่อบันทึกไฟล์ XISO ลง iPhone",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "ตัวสำรวจ USB Xbox 360",
+            usbEmptySubtitle: "เลือกแฟลชไดรฟ์ Xbox เพื่อดูโฟลเดอร์ที่ซ่อนอยู่ (Content, เกม, DLC), แปลงเป็น XISO หรือดาวน์โหลดไฟล์ลง iPhone",
             selectUsbFolderButton: "เลือก USB / โฟลเดอร์",
             changeFolderButton: "เปลี่ยน",
-            convertToXisoButton: "สร้าง XISO",
-            createFromFolderButton: "สร้าง XISO จากโฟลเดอร์ (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "สร้าง XISO จากโฟลเดอร์นี้",
+            downloadButton: "ดาวน์โหลด",
+            downloadFolderButton: "ดาวน์โหลดโฟลเดอร์",
             openCreatedIsoButton: "เปิด XISO",
-            scanningUsbStatus: "กำลังสแกน Xbox USB...",
-            savedOnIphoneLabel: "บันทึกบน iPhone แล้ว"
+            savedOnIphoneLabel: "บันทึกบน iPhone แล้ว",
+            emptyFolderLabel: "โฟลเดอร์ว่าง"
         )
     case "id":
         return L10nStrings(
@@ -646,9 +685,9 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             languageSectionTitle: "Bahasa Aplikasi",
             searchLanguagePlaceholder: "Cari bahasa...",
             openIsoButton: "Buka File XISO",
-            emptyTitle: "Tidak ada file XISO yang dibuka",
-            emptySubtitle: "Pilih image disk Xbox atau Xbox 360 (.iso / .xiso) dari aplikasi File untuk mengekstrak.",
-            searchFilesPlaceholder: "Cari file...",
+            emptyTitle: "Belum Ada File XISO",
+            emptySubtitle: "Pilih image disk Xbox atau Xbox 360 (.iso / .xiso) dari aplikasi File untuk menelusuri dan mengekstrak.",
+            searchFilesPlaceholder: "Cari file di XISO...",
             backButton: "Kembali",
             folderLabel: "Folder",
             sectorLabel: "Sektor",
@@ -658,26 +697,28 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Tutup",
             readingStatus: "Membaca struktur XDVDFS...",
             tabExtract: "Ekstrak XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Buat XISO dari USB Xbox",
-            usbEmptySubtitle: "Hubungkan flashdisk format Xbox ke iPhone lalu pilih (Content, .data, atau folder game) untuk menyimpan file XISO langsung di iPhone.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Penjelajah USB Xbox 360",
+            usbEmptySubtitle: "Pilih flashdisk Xbox untuk melihat folder tersembunyi (Content, game, DLC), konversi ke XISO, atau unduh file ke iPhone.",
             selectUsbFolderButton: "Pilih USB / Folder",
             changeFolderButton: "Ubah",
-            convertToXisoButton: "Buat XISO",
-            createFromFolderButton: "Buat XISO dari Folder (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Buat XISO dari Folder",
+            downloadButton: "Unduh",
+            downloadFolderButton: "Unduh Folder",
             openCreatedIsoButton: "Buka XISO",
-            scanningUsbStatus: "Memindai USB Xbox...",
-            savedOnIphoneLabel: "Tersimpan di iPhone"
+            savedOnIphoneLabel: "Disimpan di iPhone",
+            emptyFolderLabel: "Folder kosong"
         )
     case "cs":
         return L10nStrings(
             settingsTitle: "Nastavení",
             languageSectionTitle: "Jazyk aplikace",
             searchLanguagePlaceholder: "Hledat jazyk...",
-            openIsoButton: "Otevřít XISO soubor",
-            emptyTitle: "Žádný XISO soubor není otevřen",
-            emptySubtitle: "Vyberte obraz disku Xbox nebo Xbox 360 (.iso / .xiso) z aplikace Soubory pro extrakci.",
-            searchFilesPlaceholder: "Hledat soubory...",
+            openIsoButton: "Otevřít soubor XISO",
+            emptyTitle: "Není otevřen žádný XISO",
+            emptySubtitle: "Vyberte obraz disku Xbox nebo Xbox 360 (.iso / .xiso) z aplikace Soubory pro procházení a extrakci.",
+            searchFilesPlaceholder: "Hledat soubory v XISO...",
             backButton: "Zpět",
             folderLabel: "Složka",
             sectorLabel: "Sektor",
@@ -687,25 +728,27 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Zavřít",
             readingStatus: "Čtení struktury XDVDFS...",
             tabExtract: "Extrahovat XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Vytvořit XISO z Xbox USB",
-            usbEmptySubtitle: "Připojte USB disk z Xboxu k iPhonu a vyberte jej (Content, .data nebo složku hry) pro uložení XISO přímo do iPhonu.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Průzkumník USB Xbox 360",
+            usbEmptySubtitle: "Vyberte USB disk z Xboxu pro zobrazení skrytých složek (Content, hry, DLC), převod na XISO nebo stažení souborů.",
             selectUsbFolderButton: "Vybrat USB / Složku",
             changeFolderButton: "Změnit",
-            convertToXisoButton: "Vytvořit XISO",
-            createFromFolderButton: "Vytvořit XISO ze složky (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Vytvořit XISO ze složky",
+            downloadButton: "Stáhnout",
+            downloadFolderButton: "Stáhnout složku",
             openCreatedIsoButton: "Otevřít XISO",
-            scanningUsbStatus: "Skenování Xbox USB...",
-            savedOnIphoneLabel: "Uloženo v iPhonu"
+            savedOnIphoneLabel: "Uloženo v iPhonu",
+            emptyFolderLabel: "Prázdná složka"
         )
     case "el":
         return L10nStrings(
             settingsTitle: "Ρυθμίσεις",
-            languageSectionTitle: "Γλώσσα Εφαρμογής",
+            languageSectionTitle: "Γλώσσα εφαρμογής",
             searchLanguagePlaceholder: "Αναζήτηση γλώσσας...",
             openIsoButton: "Άνοιγμα αρχείου XISO",
-            emptyTitle: "Δεν έχει ανοιχτεί αρχείο XISO",
-            emptySubtitle: "Επιλέξτε ένα είδωλο Xbox ή Xbox 360 (.iso / .xiso) από την εφαρμογή Αρχεία για εξαγωγή.",
+            emptyTitle: "Κανένα ανοιχτό XISO",
+            emptySubtitle: "Επιλέξτε εικόνα δίσκου Xbox ή Xbox 360 (.iso / .xiso) από την εφαρμογή Αρχεία για περιήγηση και εξαγωγή.",
             searchFilesPlaceholder: "Αναζήτηση αρχείων...",
             backButton: "Πίσω",
             folderLabel: "Φάκελος",
@@ -716,26 +759,28 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Κλείσιμο",
             readingStatus: "Ανάγνωση δομής XDVDFS...",
             tabExtract: "Εξαγωγή XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Δημιουργία XISO από Xbox USB",
-            usbEmptySubtitle: "Συνδέστε το USB του Xbox στο iPhone και επιλέξτε το (Content, .data ή φάκελο παιχνιδιού) για αποθήκευση του XISO στο iPhone.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Εξερεύνηση USB Xbox 360",
+            usbEmptySubtitle: "Επιλέξτε το USB του Xbox για εμφάνιση κρυφών φακέλων (Content, παιχνίδια, DLC), μετατροπή σε XISO ή λήψη αρχείων.",
             selectUsbFolderButton: "Επιλογή USB / Φακέλου",
             changeFolderButton: "Αλλαγή",
-            convertToXisoButton: "Δημιουργία XISO",
-            createFromFolderButton: "Δημιουργία XISO από φάκελο (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Δημιουργία XISO φακέλου",
+            downloadButton: "Λήψη",
+            downloadFolderButton: "Λήψη φακέλου",
             openCreatedIsoButton: "Άνοιγμα XISO",
-            scanningUsbStatus: "Σάρωση Xbox USB...",
-            savedOnIphoneLabel: "Αποθηκεύτηκε στο iPhone"
+            savedOnIphoneLabel: "Αποθηκεύτηκε στο iPhone",
+            emptyFolderLabel: "Κενός φάκελος"
         )
     case "ro":
         return L10nStrings(
             settingsTitle: "Setări",
             languageSectionTitle: "Limba aplicației",
-            searchLanguagePlaceholder: "Caută limba...",
+            searchLanguagePlaceholder: "Căutare limbă...",
             openIsoButton: "Deschide fișier XISO",
             emptyTitle: "Niciun fișier XISO deschis",
-            emptySubtitle: "Selectează o imagine Xbox sau Xbox 360 (.iso / .xiso) din aplicația Fișiere pentru extragere.",
-            searchFilesPlaceholder: "Caută fișiere...",
+            emptySubtitle: "Selectați o imagine de disc Xbox sau Xbox 360 (.iso / .xiso) din aplicația Fișiere pentru a explora și extrage.",
+            searchFilesPlaceholder: "Caută fișiere în XISO...",
             backButton: "Înapoi",
             folderLabel: "Dosar",
             sectorLabel: "Sector",
@@ -745,16 +790,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Închide",
             readingStatus: "Se citește structura XDVDFS...",
             tabExtract: "Extrage XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Creează XISO din USB Xbox",
-            usbEmptySubtitle: "Conectează stick-ul USB Xbox la iPhone și selectează-l (Content, .data sau dosar joc) pentru a salva fișierul XISO direct pe iPhone.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Explorator USB Xbox 360",
+            usbEmptySubtitle: "Selectați stick-ul USB Xbox pentru a vedea folderele ascunse (Content, jocuri, DLC), converti în XISO sau descărca fișiere.",
             selectUsbFolderButton: "Selectează USB / Dosar",
             changeFolderButton: "Schimbă",
-            convertToXisoButton: "Creează XISO",
-            createFromFolderButton: "Creează XISO din dosar (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Creează XISO din dosar",
+            downloadButton: "Descarcă",
+            downloadFolderButton: "Descarcă dosar",
             openCreatedIsoButton: "Deschide XISO",
-            scanningUsbStatus: "Se scanează USB Xbox...",
-            savedOnIphoneLabel: "Salvat pe iPhone"
+            savedOnIphoneLabel: "Salvat pe iPhone",
+            emptyFolderLabel: "Dosar gol"
         )
     case "hu":
         return L10nStrings(
@@ -762,8 +809,8 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             languageSectionTitle: "Alkalmazás nyelve",
             searchLanguagePlaceholder: "Nyelv keresése...",
             openIsoButton: "XISO fájl megnyitása",
-            emptyTitle: "Nincs megnyitva XISO fájl",
-            emptySubtitle: "Válasszon egy Xbox vagy Xbox 360 (.iso / .xiso) lemezképet a Fájlok alkalmazásból a kibontáshoz.",
+            emptyTitle: "Nincs megnyitott XISO",
+            emptySubtitle: "Válassz Xbox vagy Xbox 360 lemezképet (.iso / .xiso) a Fájlok alkalmazásból a tallózáshoz és kibontáshoz.",
             searchFilesPlaceholder: "Fájlok keresése...",
             backButton: "Vissza",
             folderLabel: "Mappa",
@@ -774,16 +821,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Bezárás",
             readingStatus: "XDVDFS struktúra olvasása...",
             tabExtract: "XISO Kibontás",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "XISO készítése Xbox USB-ről",
-            usbEmptySubtitle: "Csatlakoztassa az Xbox USB meghajtót az iPhone-hoz, majd válassza ki (Content, .data vagy játékmappa) az XISO iPhone-ra mentéséhez.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USB Intéző",
+            usbEmptySubtitle: "Válaszd ki az Xbox USB meghajtót a rejtett mappák (Content, játékok, DLC) megtekintéséhez, XISO készítéséhez vagy fájlok letöltéséhez.",
             selectUsbFolderButton: "USB / Mappa kiválasztása",
-            changeFolderButton: "Módosítás",
-            convertToXisoButton: "XISO készítése",
-            createFromFolderButton: "XISO készítése mappából (-c)",
+            changeFolderButton: "Csere",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Mappa XISO készítése",
+            downloadButton: "Letöltés",
+            downloadFolderButton: "Mappa letöltése",
             openCreatedIsoButton: "XISO megnyitása",
-            scanningUsbStatus: "Xbox USB keresése...",
-            savedOnIphoneLabel: "Mentve az iPhone-ra"
+            savedOnIphoneLabel: "iPhone-ra mentve",
+            emptyFolderLabel: "Üres mappa"
         )
     default:
         return L10nStrings(
@@ -803,16 +852,18 @@ func getLocalizedStrings(for choice: String) -> L10nStrings {
             doneButton: "Close",
             readingStatus: "Reading XDVDFS structure...",
             tabExtract: "Extract XISO",
-            tabUsbCreate: "Xbox USB → XISO",
-            usbEmptyTitle: "Create XISO from Xbox USB",
-            usbEmptySubtitle: "Connect your Xbox-formatted USB drive to iPhone and select it (Content, .data, or loose game folder) to convert and save the XISO directly to iPhone.",
+            tabUsbCreate: "Xbox 360 USB",
+            usbEmptyTitle: "Xbox 360 USB Explorer",
+            usbEmptySubtitle: "Select your Xbox-formatted USB drive to reveal hidden folders (Content, games, DLCs, updates), convert games to XISO, or download files/DLCs directly to iPhone.",
             selectUsbFolderButton: "Select Xbox USB / Folder",
             changeFolderButton: "Change",
-            convertToXisoButton: "Create XISO",
-            createFromFolderButton: "Create XISO from Folder (-c)",
+            convertToXisoButton: "XISO",
+            createFromFolderButton: "Make This Folder XISO",
+            downloadButton: "Download",
+            downloadFolderButton: "Download Folder",
             openCreatedIsoButton: "Open XISO",
-            scanningUsbStatus: "Scanning Xbox USB drive...",
-            savedOnIphoneLabel: "Saved on iPhone"
+            savedOnIphoneLabel: "Saved on iPhone",
+            emptyFolderLabel: "Empty folder"
         )
     }
 }
@@ -838,28 +889,38 @@ struct XISOItem: Identifiable, Hashable {
     }
 }
 
-struct XboxUSBGame: Identifiable, Hashable {
+struct USBDirectoryItem: Identifiable, Hashable {
     let id = UUID()
-    let headerPath: String
-    let dataDirPath: String
-    let titleName: String
+    let name: String
+    let fullPath: String
+    let displayTitle: String
     let titleID: String
+    let categoryLabel: String
     let contentType: UInt32
-    let chunkCount: UInt32
-    let totalSizeBytes: UInt64
-    let enhancedGDF: Bool
+    let sizeBytes: UInt64
+    let isDirectory: Bool
+    let isHidden: Bool
+    let isGodDataDir: Bool
+    let hasSiblingGodData: Bool
+    let godDataPath: String
+    let godChunkCount: UInt32
 
-    var contentTypeLabel: String {
-        switch contentType {
-        case 0x00007000: return "Games on Demand"
-        case 0x00004000: return "Installed Disc"
-        case 0x00005000: return "Xbox Original"
-        default: return "Xbox 360 SVOD"
-        }
+    var canConvertToXISO: Bool {
+        isGodDataDir || hasSiblingGodData
+    }
+
+    var isDLCOrDownloadOnly: Bool {
+        contentType == 0x00000002 ||
+        contentType == 0x000B0000 ||
+        contentType == 0x000D0000 ||
+        contentType == 0x00000001 ||
+        contentType == 0x00030000 ||
+        contentType == 0x00020000 ||
+        contentType == 0x00090000
     }
 }
 
-// MARK: - Document Pickers (LiveContainer & USB Drive Compatible, Zero-Copy)
+// MARK: - Document Pickers (LiveContainer & External USB Compatible, Anti-Loop Guard)
 
 struct DocumentPickerView: UIViewControllerRepresentable {
     var onPick: (URL) -> Void
@@ -884,16 +945,21 @@ struct DocumentPickerView: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         let onPick: (URL) -> Void
+        private var didPick = false
+
         init(onPick: @escaping (URL) -> Void) {
             self.onPick = onPick
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard let first = urls.first else { return }
+            guard !didPick, let first = urls.first else { return }
+            didPick = true
             onPick(first)
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentAt url: URL) {
+            guard !didPick else { return }
+            didPick = true
             onPick(url)
         }
     }
@@ -922,17 +988,26 @@ struct FolderDocumentPickerView: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         let onPick: (URL) -> Void
+        private var didPick = false
+
         init(onPick: @escaping (URL) -> Void) {
             self.onPick = onPick
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard let first = urls.first else { return }
-            onPick(first)
+            guard !didPick, let first = urls.first else { return }
+            didPick = true
+            DispatchQueue.main.async {
+                self.onPick(first)
+            }
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentAt url: URL) {
-            onPick(url)
+            guard !didPick else { return }
+            didPick = true
+            DispatchQueue.main.async {
+                self.onPick(url)
+            }
         }
     }
 }
@@ -995,19 +1070,18 @@ final class XISOViewModel: ObservableObject {
     @Published var showExportPicker: Bool = false
     @Published var showShareSheet: Bool = false
 
-    // Xbox USB -> XISO & Folder -> XISO (-c) State
-    @Published var usbRootURL: URL?
-    @Published var usbFolderName: String = ""
-    @Published var isScanningUSB: Bool = false
-    @Published var detectedUSBGames: [XboxUSBGame] = []
-    @Published var looseFolderFileCount: Int = 0
-    @Published var looseFolderTotalBytes: Int64 = 0
-    @Published var customIsoOutputName: String = "game.xiso.iso"
-    @Published var isConvertingUSB: Bool = false
-    @Published var usbProgressLabel: String = ""
-    @Published var usbProgressProcessed: UInt32 = 0
-    @Published var usbProgressTotal: UInt32 = 0
-    @Published var lastCreatedIsoURL: URL?
+    // Xbox 360 USB Directory Explorer State (Instant Single-Level Browsing, Zero Loop!)
+    @Published var usbRootPath: String?
+    @Published var usbDriveLabel: String = ""
+    @Published var currentUSBPath: String = ""
+    @Published var usbItems: [USBDirectoryItem] = []
+    @Published var isListingUSB: Bool = false
+    @Published var isUSBTaskBusy: Bool = false
+    @Published var usbTaskLabel: String = ""
+    @Published var usbTaskProcessed: UInt32 = 0
+    @Published var usbTaskTotal: UInt32 = 0
+    @Published var lastUSBSavedURL: URL?
+    @Published var lastUSBSavedIsISO: Bool = false
     @Published var usbStatusMessage: String = ""
 
     private var securityScopedURL: URL?
@@ -1051,6 +1125,39 @@ final class XISOViewModel: ObservableObject {
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
     }
+
+    var usbRelativePathDisplay: String {
+        guard let root = usbRootPath else { return "/" }
+        if currentUSBPath == root { return "/" }
+        if currentUSBPath.hasPrefix(root) {
+            let suffix = String(currentUSBPath.dropFirst(root.count))
+            return suffix.isEmpty ? "/" : suffix
+        }
+        return currentUSBPath
+    }
+
+    var canGoUpInUSB: Bool {
+        guard let root = usbRootPath else { return false }
+        return currentUSBPath != root && currentUSBPath.count > root.count
+    }
+
+    /// True if the currently opened USB folder directly contains Data0000 (SVOD chunks)
+    var currentUSBFolderHasData0000: Bool {
+        usbItems.contains { !$0.isDirectory && $0.name.lowercased() == "data0000" }
+    }
+
+    /// True if user is inside a folder that should NOT be turned into XISO (e.g. DLC 00000002, TU 000B0000, root, Content)
+    var currentUSBFolderIsDLCOrSystem: Bool {
+        let base = URL(fileURLWithPath: currentUSBPath).lastPathComponent.lowercased()
+        let blocked: Set<String> = [
+            "content", "xbox360", "0000000000000000",
+            "00000002", "000b0000", "000d0000", "00000001", "00030000", "00020000", "00090000"
+        ]
+        if currentUSBPath == usbRootPath { return true }
+        return blocked.contains(base)
+    }
+
+    // MARK: - ISO Reading / Extraction
 
     func loadISO(from url: URL, readingLabel: String) {
         releaseSecurityScope()
@@ -1205,176 +1312,250 @@ final class XISOViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Xbox USB Drive Scanner & GOD/Folder -> XISO Conversion
+    // MARK: - Xbox 360 USB Directory Explorer (Instant Single-Level, Reveals Hidden Content/)
 
-    func scanXboxUSBOrFolder(at url: URL) {
+    func openXboxUSBRoot(at url: URL) {
         releaseUSBSecurityScope()
         let accessed = url.startAccessingSecurityScopedResource()
         self.usbSecurityScopedURL = url
         self.hasUSBSecurityScope = accessed
 
+        let rawPath = url.path
         self.errorMessage = ""
         self.usbStatusMessage = ""
-        self.lastCreatedIsoURL = nil
-        self.isScanningUSB = true
-        self.usbFolderName = url.lastPathComponent
-        self.customIsoOutputName = "\(Self.sanitizeFilename(url.lastPathComponent)).xiso.iso"
+        self.lastUSBSavedURL = nil
+        self.usbRootPath = rawPath
+        self.currentUSBPath = rawPath
+        self.usbDriveLabel = url.lastPathComponent
 
+        // Read optional Xbox 360 name.txt ("Periferica USB") & list root level immediately
         DispatchQueue.global(qos: .userInitiated).async {
-            var resolvedPath = url.path
-            var isDir: ObjCBool = false
-            if !FileManager.default.fileExists(atPath: resolvedPath, isDirectory: &isDir) {
-                var coordError: NSError?
-                NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordError) { newURL in
-                    resolvedPath = newURL.path
+            var labelBuf = [CChar](repeating: 0, count: 128)
+            var resolvedLabel = url.lastPathComponent
+            if xiso_read_usb_label(rawPath, &labelBuf, labelBuf.count) == 0 {
+                let txt = String(cString: labelBuf).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !txt.isEmpty {
+                    resolvedLabel = "\(txt) (\(url.lastPathComponent))"
                 }
             }
-
-            // 1. Scan for Xbox 360 GOD / Installed Disc packages (Data0000..)
-            let maxGames: UInt32 = 256
-            let rawGames = UnsafeMutablePointer<xiso_god_entry_t>.allocate(capacity: Int(maxGames))
-            defer { rawGames.deallocate() }
-            var foundCount: UInt32 = 0
-
-            let scanRes = xiso_scan_usb_god_games(resolvedPath, rawGames, maxGames, &foundCount)
-            var games: [XboxUSBGame] = []
-            if scanRes == 0 && foundCount > 0 {
-                for i in 0..<Int(foundCount) {
-                    var g = rawGames[i]
-                    let hdrPath = withUnsafePointer(to: &g.header_path) {
-                        $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) }
-                    }
-                    let dataPath = withUnsafePointer(to: &g.data_dir_path) {
-                        $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) }
-                    }
-                    let tName = withUnsafePointer(to: &g.title_name) {
-                        $0.withMemoryRebound(to: CChar.self, capacity: 128) { String(cString: $0) }
-                    }
-                    let tID = withUnsafePointer(to: &g.title_id) {
-                        $0.withMemoryRebound(to: CChar.self, capacity: 16) { String(cString: $0) }
-                    }
-                    games.append(
-                        XboxUSBGame(
-                            headerPath: hdrPath,
-                            dataDirPath: dataPath,
-                            titleName: tName.isEmpty ? tID : tName,
-                            titleID: tID,
-                            contentType: g.content_type,
-                            chunkCount: g.chunk_count,
-                            totalSizeBytes: g.total_size_bytes,
-                            enhancedGDF: g.enhanced_gdf
-                        )
-                    )
-                }
-                games.sort { $0.titleName.localizedCaseInsensitiveCompare($1.titleName) == .orderedAscending }
-            }
-
-            // 2. If no GOD packages were found, count loose files for -c folder-to-XISO mode
-            var looseCount = 0
-            var looseBytes: Int64 = 0
-            if games.isEmpty {
-                let fm = FileManager.default
-                if let enumerator = fm.enumerator(
-                    at: URL(fileURLWithPath: resolvedPath),
-                    includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                    options: [.skipsHiddenFiles]
-                ) {
-                    for case let fileURL as URL in enumerator {
-                        if let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                           vals.isRegularFile == true {
-                            looseCount += 1
-                            looseBytes += Int64(vals.fileSize ?? 0)
-                        }
-                    }
-                }
-            }
-
             DispatchQueue.main.async {
-                self.isScanningUSB = false
-                self.usbRootURL = URL(fileURLWithPath: resolvedPath)
-                self.detectedUSBGames = games
-                self.looseFolderFileCount = looseCount
-                self.looseFolderTotalBytes = looseBytes
+                self.usbDriveLabel = resolvedLabel
+            }
+            self.loadUSBDirectoryOnBackground(rawPath)
+        }
+    }
+
+    func navigateUSB(to path: String) {
+        self.currentUSBPath = path
+        self.errorMessage = ""
+        DispatchQueue.global(qos: .userInitiated).async {
+            self.loadUSBDirectoryOnBackground(path)
+        }
+    }
+
+    func navigateUSBUp() {
+        guard canGoUpInUSB, let root = usbRootPath else { return }
+        let parent = URL(fileURLWithPath: currentUSBPath).deletingLastPathComponent().path
+        let target = parent.count < root.count ? root : parent
+        navigateUSB(to: target)
+    }
+
+    private func loadUSBDirectoryOnBackground(_ path: String) {
+        DispatchQueue.main.async {
+            self.isListingUSB = true
+        }
+
+        let maxItems: UInt32 = 2048
+        let rawItems = UnsafeMutablePointer<xiso_usb_item_t>.allocate(capacity: Int(maxItems))
+        defer { rawItems.deallocate() }
+        var count: UInt32 = 0
+
+        let rc = xiso_list_usb_directory(path, rawItems, maxItems, &count)
+        var parsed: [USBDirectoryItem] = []
+
+        if rc == 0 {
+            parsed.reserveCapacity(Int(count))
+            for i in 0..<Int(count) {
+                var r = rawItems[i]
+                let nameStr = withUnsafePointer(to: &r.name) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) }
+                }
+                let fullPathStr = withUnsafePointer(to: &r.full_path) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) }
+                }
+                let dispTitle = withUnsafePointer(to: &r.display_title) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 128) { String(cString: $0) }
+                }
+                let tid = withUnsafePointer(to: &r.title_id) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 16) { String(cString: $0) }
+                }
+                let cat = withUnsafePointer(to: &r.category_label) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 64) { String(cString: $0) }
+                }
+                let godPath = withUnsafePointer(to: &r.god_data_path) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) }
+                }
+                parsed.append(
+                    USBDirectoryItem(
+                        name: nameStr,
+                        fullPath: fullPathStr,
+                        displayTitle: dispTitle,
+                        titleID: tid,
+                        categoryLabel: cat,
+                        contentType: r.content_type,
+                        sizeBytes: r.size_bytes,
+                        isDirectory: r.is_directory,
+                        isHidden: r.is_hidden,
+                        isGodDataDir: r.is_god_data_dir,
+                        hasSiblingGodData: r.has_sibling_god_data,
+                        godDataPath: godPath,
+                        godChunkCount: r.god_chunk_count
+                    )
+                )
+            }
+        }
+
+        DispatchQueue.main.async {
+            self.isListingUSB = false
+            if rc != 0 {
+                self.errorMessage = "Cannot open USB folder \(URL(fileURLWithPath: path).lastPathComponent) (code \(rc))."
+                self.usbItems = []
+            } else {
+                self.usbItems = parsed
             }
         }
     }
 
-    func convertUSBGameToXISO(_ game: XboxUSBGame, savedLabel: String) {
-        guard !isConvertingUSB else { return }
-        isConvertingUSB = true
+    // Convert a specific Xbox 360 GOD (.data/Data0000...) folder into a trimmed XISO on iPhone
+    func convertGodDirToXISO(dataDirPath: String, suggestedTitle: String, chunkCount: UInt32, savedLabel: String) {
+        guard !isUSBTaskBusy else { return }
+        isUSBTaskBusy = true
         errorMessage = ""
         usbStatusMessage = ""
-        lastCreatedIsoURL = nil
-        usbProgressLabel = "Data0000"
-        usbProgressProcessed = 0
-        usbProgressTotal = max(1, game.chunkCount)
+        lastUSBSavedURL = nil
+        usbTaskLabel = "Data0000"
+        usbTaskProcessed = 0
+        usbTaskTotal = max(1, chunkCount)
 
-        let safeBase = Self.sanitizeFilename(game.titleName)
+        let safeBase = Self.sanitizeFilename(suggestedTitle)
         let fileName = "\(safeBase).xiso.iso"
         let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let destURL = docsDir.appendingPathComponent(fileName)
         try? FileManager.default.removeItem(at: destURL)
 
         activeProgressBridge = { [weak self] chunkName, proc, tot in
-            self?.usbProgressLabel = chunkName
-            self?.usbProgressProcessed = proc
-            self?.usbProgressTotal = tot
+            self?.usbTaskLabel = chunkName
+            self?.usbTaskProcessed = proc
+            self?.usbTaskTotal = tot
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let res = xiso_convert_god_to_iso(game.dataDirPath, destURL.path, cProgressCallback, nil)
+            let res = xiso_convert_god_to_iso(dataDirPath, destURL.path, cProgressCallback, nil)
             DispatchQueue.main.async {
                 activeProgressBridge = nil
-                self.isConvertingUSB = false
+                self.isUSBTaskBusy = false
                 if res == 0 {
-                    self.lastCreatedIsoURL = destURL
+                    self.lastUSBSavedURL = destURL
+                    self.lastUSBSavedIsISO = true
                     self.exportURL = destURL
                     self.usbStatusMessage = "\(savedLabel): Extract-XISO/\(fileName)"
                 } else {
-                    self.errorMessage = "Error converting \(game.titleName) to XISO (code \(res))."
+                    self.errorMessage = "Error creating XISO for \(suggestedTitle) (code \(res))."
                 }
             }
         }
     }
 
-    func createXISOFromLooseFolder(savedLabel: String) {
-        guard let rootURL = usbRootURL, !isConvertingUSB else { return }
-        isConvertingUSB = true
+    // Create a new XISO (-c) from ANY folder the user navigated into
+    func createXISOFromCurrentUSBFolder(savedLabel: String) {
+        guard !isUSBTaskBusy, !currentUSBPath.isEmpty else { return }
+
+        // If user is currently inside a .data folder containing Data0000, use SVOD->XISO converter!
+        if currentUSBFolderHasData0000 {
+            let folderName = URL(fileURLWithPath: currentUSBPath).deletingPathExtension().lastPathComponent
+            let chunks = UInt32(usbItems.filter { !$0.isDirectory && $0.name.lowercased().hasPrefix("data") }.count)
+            convertGodDirToXISO(dataDirPath: currentUSBPath, suggestedTitle: folderName, chunkCount: max(1, chunks), savedLabel: savedLabel)
+            return
+        }
+
+        isUSBTaskBusy = true
         errorMessage = ""
         usbStatusMessage = ""
-        lastCreatedIsoURL = nil
-        usbProgressLabel = "..."
-        usbProgressProcessed = 0
-        usbProgressTotal = UInt32(max(1, looseFolderFileCount))
+        lastUSBSavedURL = nil
+        usbTaskLabel = "..."
+        usbTaskProcessed = 0
+        usbTaskTotal = UInt32(max(1, usbItems.count))
 
-        let trimmed = customIsoOutputName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawName = trimmed.isEmpty ? "\(Self.sanitizeFilename(rootURL.lastPathComponent)).xiso.iso" : trimmed
-        let finalName = rawName.lowercased().hasSuffix(".iso") || rawName.lowercased().hasSuffix(".xiso")
-            ? rawName
-            : "\(rawName).iso"
-
+        let folderName = Self.sanitizeFilename(URL(fileURLWithPath: currentUSBPath).lastPathComponent)
+        let fileName = "\(folderName).xiso.iso"
         let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        let destURL = docsDir.appendingPathComponent(finalName)
+        let destURL = docsDir.appendingPathComponent(fileName)
         try? FileManager.default.removeItem(at: destURL)
+        let srcPath = currentUSBPath
         let patch = patchXbe
 
         activeProgressBridge = { [weak self] fname, proc, tot in
-            self?.usbProgressLabel = fname
-            self?.usbProgressProcessed = proc
-            self?.usbProgressTotal = tot
+            self?.usbTaskLabel = fname
+            self?.usbTaskProcessed = proc
+            self?.usbTaskTotal = tot
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let res = xiso_create_from_folder(rootURL.path, destURL.path, patch, cProgressCallback, nil)
+            let res = xiso_create_from_folder(srcPath, destURL.path, patch, cProgressCallback, nil)
             DispatchQueue.main.async {
                 activeProgressBridge = nil
-                self.isConvertingUSB = false
+                self.isUSBTaskBusy = false
                 if res == 0 {
-                    self.lastCreatedIsoURL = destURL
+                    self.lastUSBSavedURL = destURL
+                    self.lastUSBSavedIsISO = true
                     self.exportURL = destURL
-                    self.usbStatusMessage = "\(savedLabel): Extract-XISO/\(finalName)"
+                    self.usbStatusMessage = "\(savedLabel): Extract-XISO/\(fileName)"
                 } else {
                     self.errorMessage = "Error creating XISO from folder (code \(res))."
+                }
+            }
+        }
+    }
+
+    // Direct Download of ANY file or folder (DLC, Title Update, XBLA, Save, etc.) from USB to iPhone!
+    func downloadUSBItemToiPhone(srcPath: String, displayName: String, savedLabel: String) {
+        guard !isUSBTaskBusy else { return }
+        isUSBTaskBusy = true
+        errorMessage = ""
+        usbStatusMessage = ""
+        lastUSBSavedURL = nil
+        usbTaskLabel = displayName
+        usbTaskProcessed = 0
+        usbTaskTotal = 1
+
+        let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let downloadsDir = docsDir.appendingPathComponent("USB_Downloads")
+        try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+
+        let rawBase = URL(fileURLWithPath: srcPath).lastPathComponent
+        let destName = rawBase.isEmpty ? Self.sanitizeFilename(displayName) : rawBase
+        let destURL = downloadsDir.appendingPathComponent(destName)
+        try? FileManager.default.removeItem(at: destURL)
+
+        activeProgressBridge = { [weak self] fname, proc, tot in
+            self?.usbTaskLabel = fname
+            self?.usbTaskProcessed = proc
+            self?.usbTaskTotal = tot
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let res = xiso_copy_usb_item_to_local(srcPath, destURL.path, cProgressCallback, nil)
+            DispatchQueue.main.async {
+                activeProgressBridge = nil
+                self.isUSBTaskBusy = false
+                if res == 0 {
+                    self.lastUSBSavedURL = destURL
+                    self.lastUSBSavedIsISO = false
+                    self.exportURL = destURL
+                    self.usbStatusMessage = "\(savedLabel): Extract-XISO/USB_Downloads/\(destName)"
+                    self.showExportPicker = true
+                } else {
+                    self.errorMessage = "Error downloading \(displayName) (code \(res))."
                 }
             }
         }
@@ -1418,7 +1599,7 @@ struct CreditsView: View {
                     Text("• Google AI Studio — Engineered and developed with Google AI Studio")
                     Text("• Swift 5 & SwiftUI — Native iOS interface & multi-language localization")
                     Text("• UIKit DocumentPicker — Zero-copy USB/Files access & LiveContainer compatibility")
-                    Text("• C11 & POSIX File I/O (XISOBridge) — 64-bit binary XDVDFS parser, AVL folder-to-XISO (-c) builder, Xbox 360 USB SVOD/GOD-to-XISO streaming converter, Redump XGD1/XGD2/XGD3 partition detector, and .xbe media flag patcher")
+                    Text("• C11 & POSIX File I/O (XISOBridge) — 64-bit binary XDVDFS parser, AVL folder-to-XISO (-c) builder, Xbox 360 hidden FAT32 USB explorer, SVOD/GOD-to-XISO streaming converter, DLC/STFS downloader, Redump XGD1/XGD2/XGD3 partition detector, and .xbe media flag patcher")
                     Text("• XcodeGen & GitHub Actions — Automated macOS cloud build pipeline for unsigned .ipa generation")
                     Text("• React, TypeScript, Vite & Tailwind CSS — Companion web application & streaming ZIP64 archive engine")
                 }
@@ -1548,7 +1729,6 @@ struct ContentView: View {
                 darkBg.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // Mode Switcher Bar: Extract XISO vs Xbox USB -> XISO
                     Picker("", selection: $activeTab) {
                         Text(l10n.tabExtract).tag(MainAppTab.extract)
                         Text(l10n.tabUsbCreate).tag(MainAppTab.usbCreate)
@@ -1578,7 +1758,7 @@ struct ContentView: View {
                     if activeTab == .extract {
                         extractTabContent
                     } else {
-                        usbCreateTabContent
+                        usbExplorerTabContent
                     }
                 }
             }
@@ -1618,7 +1798,7 @@ struct ContentView: View {
             .sheet(isPresented: $showFolderPicker) {
                 FolderDocumentPickerView { pickedFolder in
                     activeTab = .usbCreate
-                    vm.scanXboxUSBOrFolder(at: pickedFolder)
+                    vm.openXboxUSBRoot(at: pickedFolder)
                 }
             }
             .sheet(isPresented: $vm.showExportPicker) {
@@ -1668,21 +1848,11 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Tab 2: Xbox USB Drive / Folder -> XISO
+    // MARK: - Tab 2: Full Xbox 360 USB Directory Explorer (Hidden Content + Selective XISO + DLC Download)
 
     @ViewBuilder
-    private var usbCreateTabContent: some View {
-        if vm.isScanningUSB {
-            VStack(spacing: 16) {
-                ProgressView()
-                    .scaleEffect(1.4)
-                    .tint(.green)
-                Text(l10n.scanningUsbStatus)
-                    .font(.subheadline)
-                    .foregroundColor(.white)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if vm.usbRootURL == nil {
+    private var usbExplorerTabContent: some View {
+        if vm.usbRootPath == nil {
             VStack(spacing: 20) {
                 Image(systemName: "externaldrive.fill.badge.plus")
                     .font(.system(size: 62))
@@ -1717,22 +1887,19 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
-                // Connected USB / Folder Header
-                HStack {
+                // Connected Xbox USB Header
+                HStack(spacing: 10) {
                     Image(systemName: "externaldrive.fill")
                         .foregroundColor(.green)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(vm.usbFolderName)
+                        Text(vm.usbDriveLabel)
                             .font(.headline)
                             .foregroundColor(.white)
                             .lineLimit(1)
-                        Text(
-                            !vm.detectedUSBGames.isEmpty
-                                ? "\(vm.detectedUSBGames.count) Xbox 360 GOD / SVOD"
-                                : "\(vm.looseFolderFileCount) \(l10n.filesCountLabel) · \(ByteCountFormatter.string(fromByteCount: vm.looseFolderTotalBytes, countStyle: .file))"
-                        )
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                        Text(vm.usbRelativePathDisplay)
+                            .font(.caption.monospaced())
+                            .foregroundColor(.green)
+                            .lineLimit(1)
                     }
                     Spacer()
                     Button(l10n.changeFolderButton) {
@@ -1740,27 +1907,50 @@ struct ContentView: View {
                     }
                     .font(.caption.bold())
                     .foregroundColor(.green)
-                    .disabled(vm.isConvertingUSB)
+                    .disabled(vm.isUSBTaskBusy)
                 }
                 .padding(12)
                 .background(cardBg)
 
-                // Active USB Conversion Progress Bar
-                if vm.isConvertingUSB {
+                // Back Navigation Bar
+                if vm.canGoUpInUSB {
+                    HStack {
+                        Button {
+                            vm.navigateUSBUp()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                Text(l10n.backButton)
+                            }
+                            .font(.caption.bold())
+                            .foregroundColor(.green)
+                        }
+                        Spacer()
+                        Text("\(vm.usbItems.count) items")
+                            .font(.caption2.monospaced())
+                            .foregroundColor(.gray)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.black.opacity(0.25))
+                }
+
+                // Active USB Task Progress Bar (XISO conversion or DLC/File download)
+                if vm.isUSBTaskBusy {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(vm.usbProgressLabel)
+                            Text(vm.usbTaskLabel)
                                 .font(.caption.monospaced())
                                 .foregroundColor(.green)
                                 .lineLimit(1)
                             Spacer()
-                            Text("\(vm.usbProgressProcessed) / \(vm.usbProgressTotal)")
+                            Text("\(vm.usbTaskProcessed) / \(vm.usbTaskTotal)")
                                 .font(.caption.monospaced())
                                 .foregroundColor(.white)
                         }
                         ProgressView(
-                            value: Double(vm.usbProgressProcessed),
-                            total: Double(max(1, vm.usbProgressTotal))
+                            value: Double(vm.usbTaskProcessed),
+                            total: Double(max(1, vm.usbTaskTotal))
                         )
                         .tint(.green)
                     }
@@ -1768,9 +1958,9 @@ struct ContentView: View {
                     .background(Color.black.opacity(0.45))
                 }
 
-                // Completed XISO Saved Banner (Direct on iPhone + Export/Open Actions)
-                if let createdURL = vm.lastCreatedIsoURL, !vm.isConvertingUSB {
-                    VStack(alignment: .leading, spacing: 10) {
+                // Saved File / XISO Banner
+                if let savedURL = vm.lastUSBSavedURL, !vm.isUSBTaskBusy {
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(.green)
@@ -1781,7 +1971,7 @@ struct ContentView: View {
                         }
                         HStack(spacing: 10) {
                             Button {
-                                vm.exportURL = createdURL
+                                vm.exportURL = savedURL
                                 vm.showExportPicker = true
                             } label: {
                                 HStack {
@@ -1791,27 +1981,29 @@ struct ContentView: View {
                                 }
                                 .font(.caption)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, 9)
                                 .background(xboxGreen)
                                 .foregroundColor(.white)
                                 .cornerRadius(10)
                             }
 
-                            Button {
-                                activeTab = .extract
-                                vm.loadISO(from: createdURL, readingLabel: l10n.readingStatus)
-                            } label: {
-                                HStack {
-                                    Image(systemName: "opticaldisc")
-                                    Text(l10n.openCreatedIsoButton)
-                                        .fontWeight(.semibold)
+                            if vm.lastUSBSavedIsISO {
+                                Button {
+                                    activeTab = .extract
+                                    vm.loadISO(from: savedURL, readingLabel: l10n.readingStatus)
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "opticaldisc")
+                                        Text(l10n.openCreatedIsoButton)
+                                            .fontWeight(.semibold)
+                                    }
+                                    .font(.caption)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(Color.white.opacity(0.12))
+                                    .foregroundColor(.white)
+                                    .cornerRadius(10)
                                 }
-                                .font(.caption)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Color.white.opacity(0.12))
-                                .foregroundColor(.white)
-                                .cornerRadius(10)
                             }
                         }
                     }
@@ -1819,93 +2011,214 @@ struct ContentView: View {
                     .background(Color.green.opacity(0.15))
                 }
 
-                // Detected Xbox 360 GOD/SVOD Games List OR Loose Folder Builder
-                if !vm.detectedUSBGames.isEmpty {
-                    List(vm.detectedUSBGames) { game in
-                        HStack(spacing: 12) {
-                            Image(systemName: "opticaldisc.fill")
-                                .font(.title2)
-                                .foregroundColor(.green)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(game.titleName)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(.white)
-                                    .lineLimit(2)
-                                Text("\(game.titleID) · \(game.contentTypeLabel)")
-                                    .font(.caption2.monospaced())
-                                    .foregroundColor(.green)
-                                Text("\(game.chunkCount) chunks · \(ByteCountFormatter.string(fromByteCount: Int64(game.totalSizeBytes), countStyle: .file))")
-                                    .font(.caption2.monospaced())
-                                    .foregroundColor(.gray)
-                            }
-                            Spacer()
-
-                            Button {
-                                vm.convertUSBGameToXISO(game, savedLabel: l10n.savedOnIphoneLabel)
-                            } label: {
-                                Text(l10n.convertToXisoButton)
-                                    .font(.caption.bold())
-                                    .foregroundColor(.white)
-                                    .padding(.vertical, 8)
-                                    .padding(.horizontal, 12)
-                                    .background(xboxGreen)
-                                    .cornerRadius(8)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(vm.isConvertingUSB)
-                        }
-                        .padding(.vertical, 4)
-                        .listRowBackground(cardBg)
+                // Directory Listing
+                if vm.isListingUSB {
+                    VStack(spacing: 12) {
+                        ProgressView().tint(.green)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if vm.usbItems.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 40))
+                            .foregroundColor(.gray)
+                        Text(l10n.emptyFolderLabel)
+                            .font(.subheadline)
+                            .foregroundColor(.gray)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(vm.usbItems) { item in
+                        usbDirectoryRow(item)
+                            .listRowBackground(cardBg)
                     }
                     .listStyle(.plain)
-                } else {
-                    // Loose Game Folder -> Create XISO (-c)
-                    VStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Output .ISO")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-                            TextField("game.xiso.iso", text: $vm.customIsoOutputName)
-                                .textFieldStyle(.roundedBorder)
-                                .autocorrectionDisabled(true)
-                            Toggle("Patch .XBE", isOn: $vm.patchXbe)
-                                .tint(.green)
-                                .foregroundColor(.white)
-                        }
-                        .padding(16)
-                        .background(cardBg)
-                        .cornerRadius(14)
-
-                        Button {
-                            vm.createXISOFromLooseFolder(savedLabel: l10n.savedOnIphoneLabel)
-                        } label: {
-                            HStack {
-                                if vm.isConvertingUSB {
-                                    ProgressView().tint(.white)
-                                } else {
-                                    Image(systemName: "opticaldisc.fill")
-                                }
-                                Text(l10n.createFromFolderButton)
-                                    .fontWeight(.semibold)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(xboxGreen)
-                            .foregroundColor(.white)
-                            .cornerRadius(12)
-                        }
-                        .disabled(vm.isConvertingUSB || vm.looseFolderFileCount == 0)
-
-                        Spacer()
-                    }
-                    .padding(16)
                 }
+
+                // Contextual Bottom Action Bar for Current Directory
+                VStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        // Always allow downloading the current folder (e.g. a whole DLC folder 00000002 or TitleID)
+                        if vm.canGoUpInUSB {
+                            Button {
+                                let name = URL(fileURLWithPath: vm.currentUSBPath).lastPathComponent
+                                vm.downloadUSBItemToiPhone(
+                                    srcPath: vm.currentUSBPath,
+                                    displayName: name,
+                                    savedLabel: l10n.savedOnIphoneLabel
+                                )
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                    Text(l10n.downloadFolderButton)
+                                        .fontWeight(.semibold)
+                                        .lineLimit(1)
+                                }
+                                .font(.caption)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.blue.opacity(0.85))
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                            }
+                            .disabled(vm.isUSBTaskBusy)
+                        }
+
+                        // Allow making XISO from current folder when it's a .data SVOD folder or loose game folder (not DLC/System)
+                        if vm.currentUSBFolderHasData0000 || !vm.currentUSBFolderIsDLCOrSystem {
+                            Button {
+                                vm.createXISOFromCurrentUSBFolder(savedLabel: l10n.savedOnIphoneLabel)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "opticaldisc.fill")
+                                    Text(l10n.createFromFolderButton)
+                                        .fontWeight(.semibold)
+                                        .lineLimit(1)
+                                }
+                                .font(.caption)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(xboxGreen)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                            }
+                            .disabled(vm.isUSBTaskBusy)
+                        }
+                    }
+                }
+                .padding(12)
+                .background(cardBg)
             }
         }
     }
 
-    // MARK: - Subviews
+    @ViewBuilder
+    private func usbDirectoryRow(_ item: USBDirectoryItem) -> some View {
+        HStack(spacing: 10) {
+            // Left Icon
+            Image(
+                systemName: item.canConvertToXISO
+                    ? "opticaldisc.fill"
+                    : (item.isDirectory
+                        ? (item.isDLCOrDownloadOnly ? "shippingbox.fill" : "folder.fill")
+                        : (item.isDLCOrDownloadOnly ? "shippingbox.fill" : "doc.fill"))
+            )
+            .font(.title3)
+            .foregroundColor(
+                item.canConvertToXISO
+                    ? .green
+                    : (item.isDLCOrDownloadOnly ? .cyan : (item.isDirectory ? .green : .secondary))
+            )
+            .frame(width: 26)
+
+            // Middle Info (Title + Xbox 360 Category + Size)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.displayTitle.isEmpty ? item.name : item.displayTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+
+                if !item.displayTitle.isEmpty && item.displayTitle != item.name {
+                    Text(item.name)
+                        .font(.caption2.monospaced())
+                        .foregroundColor(.gray)
+                        .lineLimit(1)
+                }
+
+                HStack(spacing: 6) {
+                    if !item.categoryLabel.isEmpty {
+                        Text(item.categoryLabel)
+                            .font(.caption2.weight(.medium))
+                            .foregroundColor(item.isDLCOrDownloadOnly ? .cyan : .green)
+                    }
+                    if item.isHidden {
+                        Text("HIDDEN")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.orange.opacity(0.25))
+                            .foregroundColor(.orange)
+                            .cornerRadius(4)
+                    }
+                }
+
+                if item.sizeBytes > 0 {
+                    Text(
+                        item.godChunkCount > 0
+                            ? "\(item.godChunkCount) chunks · \(ByteCountFormatter.string(fromByteCount: Int64(item.sizeBytes), countStyle: .file))"
+                            : ByteCountFormatter.string(fromByteCount: Int64(item.sizeBytes), countStyle: .file)
+                    )
+                    .font(.caption2.monospaced())
+                    .foregroundColor(.gray)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            // Right Action Buttons: Selective XISO (for GOD/Installed Disc) + Direct Download (for DLCs / Files / Folders)
+            HStack(spacing: 8) {
+                if item.canConvertToXISO {
+                    Button {
+                        let title = item.displayTitle.isEmpty ? item.name : item.displayTitle
+                        vm.convertGodDirToXISO(
+                            dataDirPath: item.godDataPath,
+                            suggestedTitle: title,
+                            chunkCount: max(1, item.godChunkCount),
+                            savedLabel: l10n.savedOnIphoneLabel
+                        )
+                    } label: {
+                        Text(l10n.convertToXisoButton)
+                            .font(.caption2.bold())
+                            .foregroundColor(.white)
+                            .padding(.vertical, 7)
+                            .padding(.horizontal, 10)
+                            .background(xboxGreen)
+                            .cornerRadius(8)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(vm.isUSBTaskBusy)
+                }
+
+                // Direct Download button for every file & folder (essential for DLCs, Title Updates, XBLA, Saves!)
+                Button {
+                    let title = item.displayTitle.isEmpty ? item.name : item.displayTitle
+                    vm.downloadUSBItemToiPhone(
+                        srcPath: item.fullPath,
+                        displayName: title,
+                        savedLabel: l10n.savedOnIphoneLabel
+                    )
+                } label: {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.title3)
+                        .foregroundColor(.cyan)
+                }
+                .buttonStyle(.plain)
+                .disabled(vm.isUSBTaskBusy)
+
+                if item.isDirectory {
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if item.isDirectory {
+                vm.navigateUSB(to: item.fullPath)
+            } else {
+                let title = item.displayTitle.isEmpty ? item.name : item.displayTitle
+                vm.downloadUSBItemToiPhone(
+                    srcPath: item.fullPath,
+                    displayName: title,
+                    savedLabel: l10n.savedOnIphoneLabel
+                )
+            }
+        }
+    }
+
+    // MARK: - Extract Tab Subviews
 
     private var emptyStateView: some View {
         VStack(spacing: 20) {

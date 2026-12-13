@@ -1194,3 +1194,502 @@ int xiso_create_from_folder(
     free_build_tree(root);
     return res;
 }
+
+/* ============================================================================
+ * XBOX 360 USB DIRECTORY EXPLORER (REVEALS HIDDEN FAT32 Content/ & Xbox360/)
+ * + STFS METADATA ANNOTATOR (GOD / INSTALLED DISC / DLC / XBLA / TITLE UPDATE)
+ * + DIRECT STREAMING FILE / FOLDER DOWNLOADER TO IPHONE
+ * ============================================================================ */
+
+static const char *xbox360_content_type_label(uint32_t ct) {
+    switch (ct) {
+        case 0x00007000U: return "Games on Demand";
+        case 0x00004000U: return "Installed Disc";
+        case 0x00005000U: return "Xbox Original";
+        case 0x00000002U: return "DLC / Add-On";
+        case 0x000B0000U: return "Title Update";
+        case 0x000D0000U: return "Xbox Live Arcade";
+        case 0x00000001U: return "Saved Game";
+        case 0x00080000U: return "Game Demo";
+        case 0x00030000U: return "Theme";
+        case 0x00020000U: return "Gamer Picture";
+        case 0x00090000U: return "Video";
+        case 0x00010000U: return "Profile";
+        case 0x00009000U: return "Avatar Item";
+        default:          return "Xbox 360 Package";
+    }
+}
+
+static bool is_hex_string_len(const char *s, size_t expected_len) {
+    if (strlen(s) != expected_len) return false;
+    for (size_t i = 0; i < expected_len; i++) {
+        if (!isxdigit((unsigned char)s[i])) return false;
+    }
+    return true;
+}
+
+static void annotate_xbox360_folder_name(const char *name, xiso_usb_item_t *item) {
+    if (strcasecmp(name, "Content") == 0) {
+        snprintf(item->category_label, sizeof(item->category_label), "Xbox 360 Content");
+    } else if (strcasecmp(name, "Xbox360") == 0) {
+        snprintf(item->category_label, sizeof(item->category_label), "Xbox 360 Storage");
+    } else if (strcasecmp(name, "0000000000000000") == 0) {
+        snprintf(item->category_label, sizeof(item->category_label), "Shared / Public Content");
+    } else if (strcasecmp(name, "00007000") == 0) {
+        item->content_type = 0x00007000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Games on Demand (XISO)");
+    } else if (strcasecmp(name, "00004000") == 0) {
+        item->content_type = 0x00004000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Installed Disc (XISO)");
+    } else if (strcasecmp(name, "00005000") == 0) {
+        item->content_type = 0x00005000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Xbox Original (XISO)");
+    } else if (strcasecmp(name, "00000002") == 0) {
+        item->content_type = 0x00000002U;
+        snprintf(item->category_label, sizeof(item->category_label), "DLC / Add-Ons");
+    } else if (strcasecmp(name, "000B0000") == 0) {
+        item->content_type = 0x000B0000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Title Updates");
+    } else if (strcasecmp(name, "000D0000") == 0) {
+        item->content_type = 0x000D0000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Xbox Live Arcade");
+    } else if (strcasecmp(name, "00000001") == 0) {
+        item->content_type = 0x00000001U;
+        snprintf(item->category_label, sizeof(item->category_label), "Saved Games");
+    } else if (strcasecmp(name, "00080000") == 0) {
+        item->content_type = 0x00080000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Game Demos");
+    } else if (strcasecmp(name, "00030000") == 0) {
+        item->content_type = 0x00030000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Themes");
+    } else if (strcasecmp(name, "00020000") == 0) {
+        item->content_type = 0x00020000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Gamer Pictures");
+    } else if (strcasecmp(name, "00090000") == 0) {
+        item->content_type = 0x00090000U;
+        snprintf(item->category_label, sizeof(item->category_label), "Videos");
+    } else if (strcasecmp(name, "FFFE07D1") == 0) {
+        snprintf(item->category_label, sizeof(item->category_label), "Xbox 360 System");
+    } else if (is_hex_string_len(name, 16) && (name[0] == 'E' || name[0] == 'e')) {
+        snprintf(item->category_label, sizeof(item->category_label), "Xbox Profile");
+    } else if (is_hex_string_len(name, 8)) {
+        snprintf(item->title_id, sizeof(item->title_id), "%s", name);
+        for (size_t i = 0; item->title_id[i]; i++) {
+            item->title_id[i] = (char)toupper((unsigned char)item->title_id[i]);
+        }
+        snprintf(item->category_label, sizeof(item->category_label), "Game Title Folder");
+    }
+}
+
+static bool peek_stfs_file_metadata(
+    const char *file_path,
+    char *out_title,
+    size_t out_title_size,
+    char *out_title_id,
+    size_t out_tid_size,
+    uint32_t *out_content_type
+) {
+    FILE *fp = fopen(file_path, "rb");
+    if (!fp) return false;
+    uint8_t hdr[0x2000];
+    size_t r = fread(hdr, 1, sizeof(hdr), fp);
+    fclose(fp);
+
+    if (r < 0x500) return false;
+    if (memcmp(hdr, "LIVE", 4) != 0 && memcmp(hdr, "PIRS", 4) != 0 && memcmp(hdr, "CON ", 4) != 0) {
+        return false;
+    }
+
+    if (out_content_type) {
+        *out_content_type = read_be32(hdr + 0x344);
+    }
+    if (out_title_id && out_tid_size >= 9) {
+        uint32_t tid = read_be32(hdr + 0x360);
+        if (tid != 0) {
+            snprintf(out_title_id, out_tid_size, "%08X", tid);
+        }
+    }
+    if (out_title && out_title_size > 1) {
+        out_title[0] = '\0';
+        decode_utf16be_to_utf8(hdr + 0x411, 64, out_title, out_title_size);
+        if (out_title[0] == '\0' && r >= 0x1711) {
+            decode_utf16be_to_utf8(hdr + 0x1691, 64, out_title, out_title_size);
+        }
+    }
+    return true;
+}
+
+/* Quick bounded peek inside a TitleID folder (e.g. 4D5307E6) to resolve its human game title */
+static void resolve_title_id_folder_name(const char *title_dir_path, char *out_title, size_t out_title_size) {
+    static const char *SUBS[] = { "00007000", "00004000", "00005000", "000D0000", "00000002", "00080000", "000B0000", "00000001" };
+    for (size_t s = 0; s < sizeof(SUBS) / sizeof(SUBS[0]); s++) {
+        char sub_path[1280];
+        snprintf(sub_path, sizeof(sub_path), "%s/%s", title_dir_path, SUBS[s]);
+        DIR *dp = opendir(sub_path);
+        if (!dp) continue;
+        struct dirent *de;
+        int checked = 0;
+        while ((de = readdir(dp)) != NULL && checked < 6) {
+            if (de->d_name[0] == '.') continue;
+            char fpath[1536];
+            snprintf(fpath, sizeof(fpath), "%s/%s", sub_path, de->d_name);
+            struct stat st;
+            if (stat(fpath, &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= 0x500) {
+                checked++;
+                /* Prefer title_name (0x1691) for game folder so DLC display name doesn't override game title */
+                FILE *fp = fopen(fpath, "rb");
+                if (fp) {
+                    uint8_t hdr[0x2000];
+                    size_t r = fread(hdr, 1, sizeof(hdr), fp);
+                    fclose(fp);
+                    if (r >= 0x500 && (memcmp(hdr, "LIVE", 4) == 0 || memcmp(hdr, "PIRS", 4) == 0 || memcmp(hdr, "CON ", 4) == 0)) {
+                        if (r >= 0x1711) {
+                            decode_utf16be_to_utf8(hdr + 0x1691, 64, out_title, out_title_size);
+                        }
+                        if (out_title[0] == '\0') {
+                            decode_utf16be_to_utf8(hdr + 0x411, 64, out_title, out_title_size);
+                        }
+                        if (out_title[0] != '\0') {
+                            closedir(dp);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        closedir(dp);
+    }
+}
+
+int xiso_read_usb_label(
+    const char *usb_root_path,
+    char *out_label,
+    size_t out_label_size
+) {
+    if (!usb_root_path || !out_label || out_label_size == 0) return -1;
+    out_label[0] = '\0';
+
+    static const char *NAMES[] = { "name.txt", "NAME.TXT", "Name.txt" };
+    FILE *fp = NULL;
+    for (size_t i = 0; i < 3; i++) {
+        char p[1280];
+        snprintf(p, sizeof(p), "%s/%s", usb_root_path, NAMES[i]);
+        fp = fopen(p, "rb");
+        if (fp) break;
+    }
+    if (!fp) return -2;
+
+    uint8_t buf[256];
+    size_t r = fread(buf, 1, sizeof(buf), fp);
+    fclose(fp);
+    if (r == 0) return -3;
+
+    /* UTF-16BE with BOM (standard Xbox 360 name.txt!) */
+    if (r >= 4 && buf[0] == 0xFE && buf[1] == 0xFF) {
+        decode_utf16be_to_utf8(buf + 2, (r - 2) / 2, out_label, out_label_size);
+        return out_label[0] ? 0 : -4;
+    }
+    /* UTF-16LE with BOM */
+    if (r >= 4 && buf[0] == 0xFF && buf[1] == 0xFE) {
+        size_t out = 0;
+        for (size_t i = 2; i + 1 < r && out + 1 < out_label_size; i += 2) {
+            uint16_t ch = read_le16(buf + i);
+            if (ch == 0) break;
+            if (ch >= 0x20 && ch < 0x80) out_label[out++] = (char)ch;
+        }
+        out_label[out] = '\0';
+        return out_label[0] ? 0 : -4;
+    }
+    /* Plain UTF-8 / ASCII */
+    size_t copy = r < out_label_size - 1 ? r : out_label_size - 1;
+    memcpy(out_label, buf, copy);
+    out_label[copy] = '\0';
+    while (copy > 0 && (out_label[copy - 1] == '\r' || out_label[copy - 1] == '\n' || out_label[copy - 1] == ' ')) {
+        out_label[--copy] = '\0';
+    }
+    return out_label[0] ? 0 : -4;
+}
+
+static bool is_system_junk_name(const char *name) {
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return true;
+    if (strcmp(name, ".DS_Store") == 0 || strcmp(name, ".Spotlight-V100") == 0 ||
+        strcmp(name, ".Trashes") == 0 || strcmp(name, ".fseventsd") == 0 ||
+        strcmp(name, ".TemporaryItems") == 0 || strcmp(name, "__MACOSX") == 0 ||
+        strcmp(name, "System Volume Information") == 0) {
+        return true;
+    }
+    if (name[0] == '.' && name[1] == '_') return true;
+    return false;
+}
+
+static void populate_usb_item(const char *dir_path, const char *name, xiso_usb_item_t *item) {
+    memset(item, 0, sizeof(*item));
+    snprintf(item->name, sizeof(item->name), "%s", name);
+
+    size_t dlen = strlen(dir_path);
+    if (dlen > 0 && dir_path[dlen - 1] == '/') {
+        snprintf(item->full_path, sizeof(item->full_path), "%s%s", dir_path, name);
+    } else {
+        snprintf(item->full_path, sizeof(item->full_path), "%s/%s", dir_path, name);
+    }
+
+    struct stat st;
+    if (stat(item->full_path, &st) != 0) return;
+
+    item->is_directory = S_ISDIR(st.st_mode);
+    item->size_bytes = item->is_directory ? 0 : (uint64_t)st.st_size;
+#ifdef UF_HIDDEN
+    item->is_hidden = ((st.st_flags & UF_HIDDEN) != 0) || (name[0] == '.');
+#else
+    item->is_hidden = (name[0] == '.');
+#endif
+
+    if (item->is_directory) {
+        annotate_xbox360_folder_name(name, item);
+
+        /* Check if this folder directly contains Data0000 (SVOD / GOD data folder!) */
+        char c0[1200];
+        if (find_god_chunk_path(item->full_path, 0, c0, sizeof(c0))) {
+            item->is_god_data_dir = true;
+            snprintf(item->god_data_path, sizeof(item->god_data_path), "%s", item->full_path);
+
+            uint32_t idx = 0;
+            uint64_t sum = 0;
+            char cp[1200];
+            while (idx < 1000 && find_god_chunk_path(item->full_path, idx, cp, sizeof(cp))) {
+                struct stat cst;
+                if (stat(cp, &cst) == 0) sum += (uint64_t)cst.st_size;
+                idx++;
+            }
+            item->god_chunk_count = idx;
+            item->size_bytes = sum;
+
+            /* Try sibling STFS header (strip .data) */
+            size_t flen = strlen(item->full_path);
+            if (flen > 5 && strcasecmp(item->full_path + flen - 5, ".data") == 0) {
+                char hdr_p[1024];
+                size_t clen = flen - 5;
+                if (clen >= sizeof(hdr_p)) clen = sizeof(hdr_p) - 1;
+                memcpy(hdr_p, item->full_path, clen);
+                hdr_p[clen] = '\0';
+                peek_stfs_file_metadata(hdr_p, item->display_title, sizeof(item->display_title),
+                                        item->title_id, sizeof(item->title_id), &item->content_type);
+            }
+            snprintf(item->category_label, sizeof(item->category_label),
+                     item->content_type ? xbox360_content_type_label(item->content_type) : "SVOD Data (XISO)");
+        } else if (is_hex_string_len(name, 8) &&
+                   strcasecmp(name, "00007000") != 0 && strcasecmp(name, "00004000") != 0 &&
+                   strcasecmp(name, "00005000") != 0 && strcasecmp(name, "00000002") != 0 &&
+                   strcasecmp(name, "000B0000") != 0 && strcasecmp(name, "000D0000") != 0 &&
+                   strcasecmp(name, "00000001") != 0 && strcasecmp(name, "00080000") != 0 &&
+                   strcasecmp(name, "00030000") != 0 && strcasecmp(name, "00020000") != 0 &&
+                   strcasecmp(name, "00090000") != 0 && strcasecmp(name, "FFFE07D1") != 0) {
+            /* Resolve actual game name for 8-hex TitleID folders! */
+            resolve_title_id_folder_name(item->full_path, item->display_title, sizeof(item->display_title));
+        }
+    } else {
+        /* Regular file: peek STFS header (LIVE/PIRS/CON) if >= 0x500 bytes */
+        if (item->size_bytes >= 0x500) {
+            if (peek_stfs_file_metadata(item->full_path, item->display_title, sizeof(item->display_title),
+                                        item->title_id, sizeof(item->title_id), &item->content_type)) {
+                snprintf(item->category_label, sizeof(item->category_label), "%s",
+                         xbox360_content_type_label(item->content_type));
+
+                /* Check if a sibling <file>.data directory with Data0000 exists */
+                char sib_data[1280];
+                snprintf(sib_data, sizeof(sib_data), "%s.data", item->full_path);
+                char c0[1400];
+                if (find_god_chunk_path(sib_data, 0, c0, sizeof(c0))) {
+                    item->has_sibling_god_data = true;
+                    snprintf(item->god_data_path, sizeof(item->god_data_path), "%s", sib_data);
+                    uint32_t idx = 0;
+                    uint64_t sum = 0;
+                    char cp[1400];
+                    while (idx < 1000 && find_god_chunk_path(sib_data, idx, cp, sizeof(cp))) {
+                        struct stat cst;
+                        if (stat(cp, &cst) == 0) sum += (uint64_t)cst.st_size;
+                        idx++;
+                    }
+                    item->god_chunk_count = idx;
+                    item->size_bytes += sum;
+                }
+            }
+        }
+    }
+}
+
+static int cmp_usb_item(const void *pa, const void *pb) {
+    const xiso_usb_item_t *a = (const xiso_usb_item_t *)pa;
+    const xiso_usb_item_t *b = (const xiso_usb_item_t *)pb;
+    if (a->is_directory != b->is_directory) {
+        return a->is_directory ? -1 : 1;
+    }
+    /* Bubble Xbox 360 Content folder to the top! */
+    bool a_content = (strcasecmp(a->name, "Content") == 0);
+    bool b_content = (strcasecmp(b->name, "Content") == 0);
+    if (a_content != b_content) return a_content ? -1 : 1;
+    return strcasecmp(a->name, b->name);
+}
+
+int xiso_list_usb_directory(
+    const char *dir_path,
+    xiso_usb_item_t *out_items,
+    uint32_t max_items,
+    uint32_t *out_count
+) {
+    if (!dir_path || !out_items || !out_count) return -1;
+    *out_count = 0;
+
+    DIR *dp = opendir(dir_path);
+    if (!dp) return -2;
+
+    bool saw_content = false;
+    bool saw_xbox360 = false;
+
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL && *out_count < max_items) {
+        if (is_system_junk_name(de->d_name)) continue;
+
+        if (strcasecmp(de->d_name, "Content") == 0) saw_content = true;
+        if (strcasecmp(de->d_name, "Xbox360") == 0) saw_xbox360 = true;
+
+        xiso_usb_item_t *item = &out_items[*out_count];
+        populate_usb_item(dir_path, de->d_name, item);
+        if (item->full_path[0] != '\0') {
+            (*out_count)++;
+        }
+    }
+    closedir(dp);
+
+    /* Explicit defensive probe for FAT32 hidden Content/ and Xbox360/ folders in case OS hid them */
+    const char *probes[2] = { saw_content ? NULL : "Content", saw_xbox360 ? NULL : "Xbox360" };
+    for (int p = 0; p < 2 && *out_count < max_items; p++) {
+        if (!probes[p]) continue;
+        char probe_path[1280];
+        snprintf(probe_path, sizeof(probe_path), "%s/%s", dir_path, probes[p]);
+        struct stat st;
+        if (stat(probe_path, &st) == 0 && S_ISDIR(st.st_mode)) {
+            xiso_usb_item_t *item = &out_items[*out_count];
+            populate_usb_item(dir_path, probes[p], item);
+            item->is_hidden = true;
+            (*out_count)++;
+        }
+    }
+
+    if (*out_count > 1) {
+        qsort(out_items, *out_count, sizeof(xiso_usb_item_t), cmp_usb_item);
+    }
+
+    return 0;
+}
+
+static void count_files_for_copy(const char *path, uint32_t *total_files, int depth) {
+    if (depth > 24) return;
+    struct stat st;
+    if (stat(path, &st) != 0) return;
+    if (S_ISREG(st.st_mode)) {
+        (*total_files)++;
+        return;
+    }
+    if (!S_ISDIR(st.st_mode)) return;
+    DIR *dp = opendir(path);
+    if (!dp) return;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (is_system_junk_name(de->d_name)) continue;
+        char child[1280];
+        snprintf(child, sizeof(child), "%s/%s", path, de->d_name);
+        count_files_for_copy(child, total_files, depth + 1);
+    }
+    closedir(dp);
+}
+
+static int copy_single_file_streaming(const char *src, const char *dst, uint8_t *buf, size_t buf_size) {
+    FILE *in_fp = fopen(src, "rb");
+    if (!in_fp) return -1;
+    FILE *out_fp = fopen(dst, "wb");
+    if (!out_fp) {
+        fclose(in_fp);
+        return -2;
+    }
+    size_t r;
+    while ((r = fread(buf, 1, buf_size, in_fp)) > 0) {
+        if (fwrite(buf, 1, r, out_fp) != r) {
+            fclose(in_fp);
+            fclose(out_fp);
+            return -3;
+        }
+    }
+    fclose(in_fp);
+    fclose(out_fp);
+    return 0;
+}
+
+static int copy_recursive_internal(
+    const char *src_path,
+    const char *dest_path,
+    uint8_t *buf,
+    size_t buf_size,
+    uint32_t *copied_files,
+    uint32_t total_files,
+    xiso_progress_cb progress_cb,
+    void *user_data,
+    int depth
+) {
+    if (depth > 24) return 0;
+    struct stat st;
+    if (stat(src_path, &st) != 0) return -1;
+
+    if (S_ISREG(st.st_mode)) {
+        (*copied_files)++;
+        if (progress_cb) {
+            const char *base = strrchr(src_path, '/');
+            progress_cb(base ? base + 1 : src_path, *copied_files, total_files, user_data);
+        }
+        return copy_single_file_streaming(src_path, dest_path, buf, buf_size);
+    }
+
+    if (S_ISDIR(st.st_mode)) {
+        mkdir_recursive(dest_path);
+        DIR *dp = opendir(src_path);
+        if (!dp) return -2;
+        struct dirent *de;
+        while ((de = readdir(dp)) != NULL) {
+            if (is_system_junk_name(de->d_name)) continue;
+            char child_src[1280];
+            char child_dst[1280];
+            snprintf(child_src, sizeof(child_src), "%s/%s", src_path, de->d_name);
+            snprintf(child_dst, sizeof(child_dst), "%s/%s", dest_path, de->d_name);
+            int rc = copy_recursive_internal(child_src, child_dst, buf, buf_size,
+                                             copied_files, total_files, progress_cb, user_data, depth + 1);
+            if (rc != 0) {
+                closedir(dp);
+                return rc;
+            }
+        }
+        closedir(dp);
+    }
+    return 0;
+}
+
+int xiso_copy_usb_item_to_local(
+    const char *src_path,
+    const char *dest_path,
+    xiso_progress_cb progress_cb,
+    void *user_data
+) {
+    if (!src_path || !dest_path) return -1;
+    uint32_t total_files = 0;
+    count_files_for_copy(src_path, &total_files, 0);
+    if (total_files == 0) total_files = 1;
+
+    size_t buf_size = 1024 * 1024;
+    uint8_t *buf = (uint8_t *)malloc(buf_size);
+    if (!buf) return -2;
+
+    uint32_t copied = 0;
+    int res = copy_recursive_internal(src_path, dest_path, buf, buf_size, &copied, total_files, progress_cb, user_data, 0);
+    free(buf);
+    return res;
+}
+

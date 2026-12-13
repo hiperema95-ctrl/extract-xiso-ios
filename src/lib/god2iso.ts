@@ -394,3 +394,446 @@ export function sanitizeIsoFilename(title: string, titleId: string): string {
   const base = clean.length > 0 ? clean : titleId || 'xbox360_game';
   return `${base}.xiso.iso`;
 }
+
+// ============================================================================
+// Xbox 360 USB Interactive Directory Tree Explorer (Content, Games, DLCs, TUs)
+// ============================================================================
+
+export type UsbItemKind =
+  | 'folder'
+  | 'content_root'
+  | 'profile'
+  | 'title_id'
+  | 'god_category'
+  | 'dlc_category'
+  | 'tu_category'
+  | 'xbla_category'
+  | 'save_category'
+  | 'god_data'
+  | 'god_header'
+  | 'stfs_dlc'
+  | 'stfs_other'
+  | 'file';
+
+export interface UsbTreeNode {
+  id: string;
+  name: string;
+  path: string; // normalized relative path, e.g. "/Content/0000000000000000/4D5307E6"
+  isDirectory: boolean;
+  sizeBytes: number;
+  file?: File;
+  children: UsbTreeNode[];
+  displayLabel: string; // e.g. "Games on Demand", "DLC / Add-Ons", or decoded STFS title
+  titleId?: string;
+  kind: UsbItemKind;
+  godPackage?: DetectedGodPackage; // Present ONLY on SVOD/GOD convertible items
+  isDownloadOnlyCategory: boolean; // True on DLC (00000002), Title Updates (000B0000), XBLA, Saves
+}
+
+export interface XboxUsbTreeResult {
+  rootLabel: string; // Decoded from name.txt (UTF-16BE) or root folder name
+  rootNode: UsbTreeNode;
+  nodeByPath: Map<string, UsbTreeNode>;
+  godPackages: DetectedGodPackage[];
+  isXbox360Drive: boolean;
+}
+
+function decodeUtf16Le(bytes: Uint8Array, offset: number, maxChars: number): string {
+  let out = '';
+  for (let i = 0; i < maxChars; i++) {
+    const pos = offset + i * 2;
+    if (pos + 1 >= bytes.length) break;
+    const code = bytes[pos] | (bytes[pos + 1] << 8);
+    if (code === 0) break;
+    if (code >= 0x20) out += String.fromCharCode(code);
+  }
+  return out.trim();
+}
+
+export async function decodeXboxNameTxt(file: File): Promise<string> {
+  const len = Math.min(file.size, 512);
+  if (len === 0) return '';
+  const bytes = new Uint8Array(await file.slice(0, len).arrayBuffer());
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return decodeUtf16Be(bytes, 2, (bytes.length - 2) >> 1);
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return decodeUtf16Le(bytes, 2, (bytes.length - 2) >> 1);
+  }
+  return new TextDecoder('utf-8').decode(bytes).replace(/\0/g, '').trim();
+}
+
+function classifyXboxFolderName(name: string): {
+  label: string;
+  kind: UsbItemKind;
+  downloadOnly: boolean;
+} {
+  const upper = name.toUpperCase();
+  if (upper === 'CONTENT') {
+    return { label: 'Xbox 360 Content', kind: 'content_root', downloadOnly: true };
+  }
+  if (upper === 'XBOX360') {
+    return { label: 'Xbox 360 System Storage', kind: 'content_root', downloadOnly: true };
+  }
+  if (upper === '0000000000000000') {
+    return { label: 'Shared Games & DLCs', kind: 'profile', downloadOnly: true };
+  }
+  if (/^E000[0-9A-F]{12}$/.test(upper)) {
+    return { label: 'Xbox Profile', kind: 'profile', downloadOnly: true };
+  }
+  if (upper === '00007000') {
+    return { label: 'Games on Demand (XISO)', kind: 'god_category', downloadOnly: false };
+  }
+  if (upper === '00004000') {
+    return { label: 'Installed Disc (XISO)', kind: 'god_category', downloadOnly: false };
+  }
+  if (upper === '00005000') {
+    return { label: 'Xbox Original (XISO)', kind: 'god_category', downloadOnly: false };
+  }
+  if (upper === '00000002') {
+    return { label: 'DLC / Add-Ons (Download)', kind: 'dlc_category', downloadOnly: true };
+  }
+  if (upper === '000B0000') {
+    return { label: 'Title Updates (Download)', kind: 'tu_category', downloadOnly: true };
+  }
+  if (upper === '000D0000') {
+    return { label: 'Xbox Live Arcade (Download)', kind: 'xbla_category', downloadOnly: true };
+  }
+  if (upper === '00000001') {
+    return { label: 'Saved Games (Download)', kind: 'save_category', downloadOnly: true };
+  }
+  if (upper === '00080000') {
+    return { label: 'Demos', kind: 'folder', downloadOnly: true };
+  }
+  if (upper === '00030000') {
+    return { label: 'Themes', kind: 'folder', downloadOnly: true };
+  }
+  if (upper === '00020000') {
+    return { label: 'Gamer Pictures', kind: 'folder', downloadOnly: true };
+  }
+  if (/^[0-9A-F]{8}$/.test(upper)) {
+    return { label: `Title ID ${upper}`, kind: 'title_id', downloadOnly: false };
+  }
+  return { label: '', kind: 'folder', downloadOnly: false };
+}
+
+function getStfsContentTypeMeta(contentType: number): {
+  label: string;
+  kind: UsbItemKind;
+  downloadOnly: boolean;
+} {
+  switch (contentType) {
+    case 0x00007000:
+      return { label: 'Games on Demand', kind: 'god_header', downloadOnly: false };
+    case 0x00004000:
+      return { label: 'Installed Disc', kind: 'god_header', downloadOnly: false };
+    case 0x00005000:
+      return { label: 'Xbox Original', kind: 'god_header', downloadOnly: false };
+    case 0x00000002:
+      return { label: 'DLC / Add-On', kind: 'stfs_dlc', downloadOnly: true };
+    case 0x000b0000:
+      return { label: 'Title Update', kind: 'stfs_other', downloadOnly: true };
+    case 0x000d0000:
+      return { label: 'Xbox Live Arcade', kind: 'stfs_other', downloadOnly: true };
+    case 0x00000001:
+      return { label: 'Saved Game', kind: 'stfs_other', downloadOnly: true };
+    default:
+      return { label: 'Xbox 360 Package', kind: 'stfs_other', downloadOnly: true };
+  }
+}
+
+async function peekStfsHeader(file: File): Promise<{
+  displayName: string;
+  titleName: string;
+  titleId: string;
+  contentType: number;
+} | null> {
+  if (file.size < 0x500) return null;
+  try {
+    const sliceLen = Math.min(file.size, 0x1800);
+    const buf = await file.slice(0, sliceLen).arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+    if (magic !== 'LIVE' && magic !== 'PIRS' && magic !== 'CON ') {
+      return null;
+    }
+    const view = new DataView(buf);
+    const contentType = readBe32(view, 0x344);
+    const tid = readBe32(view, 0x360);
+    const titleId = tid ? tid.toString(16).toUpperCase().padStart(8, '0') : '';
+    const displayName = decodeUtf16Be(bytes, 0x411, 64);
+    const titleName =
+      bytes.length >= 0x1711 ? decodeUtf16Be(bytes, 0x1691, 64) : '';
+    return { displayName, titleName, titleId, contentType };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Build an interactive navigable directory tree from a selected USB drive or folder.
+ * Decodes name.txt, maps Xbox 360 folder types (Games, DLCs, Title Updates, Saves),
+ * peeks STFS packages, and attaches GOD packages ONLY to convertible SVOD items.
+ */
+export async function buildXboxUsbTreeFromFiles(
+  files: File[]
+): Promise<XboxUsbTreeResult> {
+  const godPackages = await detectGodPackagesFromFiles(files);
+  const godByDataDirLower = new Map<string, DetectedGodPackage>();
+  const godByHeaderPathLower = new Map<string, DetectedGodPackage>();
+
+  // Detect common root folder name from webkitRelativePath (e.g. "NO NAME/Content/...")
+  let commonRootFolder = '';
+  for (const f of files) {
+    const rawRel =
+      (f as File & { webkitRelativePath?: string }).webkitRelativePath || '';
+    if (rawRel.includes('/')) {
+      commonRootFolder = rawRel.split('/')[0];
+      break;
+    }
+  }
+
+  function stripCommonRoot(rawPath: string): string {
+    const norm = rawPath.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (commonRootFolder && norm.startsWith(`${commonRootFolder}/`)) {
+      return norm.slice(commonRootFolder.length + 1);
+    }
+    return norm;
+  }
+
+  for (const pkg of godPackages) {
+    const relDataDir = `/${stripCommonRoot(pkg.dataDirPath)}`.toLowerCase();
+    godByDataDirLower.set(relDataDir, pkg);
+    if (relDataDir.endsWith('.data')) {
+      godByHeaderPathLower.set(relDataDir.slice(0, -5), pkg);
+    }
+  }
+
+  const rootNode: UsbTreeNode = {
+    id: '/',
+    name: commonRootFolder || 'USB',
+    path: '/',
+    isDirectory: true,
+    sizeBytes: 0,
+    children: [],
+    displayLabel: '',
+    kind: 'folder',
+    isDownloadOnlyCategory: false,
+  };
+
+  const nodeByPath = new Map<string, UsbTreeNode>();
+  nodeByPath.set('/', rootNode);
+
+  let decodedNameTxt = '';
+  let hasContentOrName = godPackages.length > 0;
+
+  function ensureDirectory(dirPath: string): UsbTreeNode {
+    const existing = nodeByPath.get(dirPath);
+    if (existing) return existing;
+
+    const parts = dirPath.split('/').filter(Boolean);
+    let current = rootNode;
+    let acc = '';
+    for (const part of parts) {
+      acc += `/${part}`;
+      let child = nodeByPath.get(acc);
+      if (!child) {
+        const cls = classifyXboxFolderName(part);
+        const godPkg = godByDataDirLower.get(acc.toLowerCase());
+        const parentDownloadOnly =
+          current.isDownloadOnlyCategory &&
+          current.kind !== 'content_root' &&
+          current.kind !== 'profile';
+
+        child = {
+          id: acc,
+          name: part,
+          path: acc,
+          isDirectory: true,
+          sizeBytes: 0,
+          children: [],
+          displayLabel: godPkg
+            ? `${godPkg.titleName} · ${godPkg.contentTypeLabel}`
+            : cls.label,
+          titleId: godPkg?.titleId,
+          kind: godPkg ? 'god_data' : cls.kind,
+          godPackage: godPkg,
+          isDownloadOnlyCategory: godPkg
+            ? false
+            : cls.downloadOnly || parentDownloadOnly,
+        };
+        if (
+          cls.kind === 'content_root' ||
+          cls.kind === 'god_category' ||
+          cls.kind === 'dlc_category'
+        ) {
+          hasContentOrName = true;
+        }
+        current.children.push(child);
+        nodeByPath.set(acc, child);
+      }
+      current = child;
+    }
+    return current;
+  }
+
+  // Insert all files into the tree
+  const stfsCandidateNodes: UsbTreeNode[] = [];
+
+  for (const file of files) {
+    const rawRel =
+      (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
+      file.name;
+    const rel = stripCommonRoot(rawRel);
+    if (!rel) continue;
+
+    const parts = rel.split('/').filter(Boolean);
+    const fileName = parts.pop()!;
+    if (fileName === '.DS_Store' || fileName.startsWith('._')) continue;
+
+    const parentPath = parts.length > 0 ? `/${parts.join('/')}` : '/';
+    const parentNode = ensureDirectory(parentPath);
+    const fullPath = parentPath === '/' ? `/${fileName}` : `${parentPath}/${fileName}`;
+
+    // Decode root name.txt ("Periferica USB" etc.)
+    if (parentPath === '/' && fileName.toLowerCase() === 'name.txt') {
+      hasContentOrName = true;
+      const lbl = await decodeXboxNameTxt(file);
+      if (lbl) decodedNameTxt = lbl;
+    }
+
+    const godPkg = godByHeaderPathLower.get(fullPath.toLowerCase());
+    const inDownloadOnlyFolder =
+      parentNode.kind === 'dlc_category' ||
+      parentNode.kind === 'tu_category' ||
+      parentNode.kind === 'xbla_category' ||
+      parentNode.kind === 'save_category';
+
+    const fileNode: UsbTreeNode = {
+      id: fullPath,
+      name: fileName,
+      path: fullPath,
+      isDirectory: false,
+      sizeBytes: file.size,
+      file,
+      children: [],
+      displayLabel: godPkg
+        ? `${godPkg.titleName} · ${godPkg.contentTypeLabel}`
+        : parentPath === '/' && fileName.toLowerCase() === 'name.txt' && decodedNameTxt
+        ? `Xbox USB Label: "${decodedNameTxt}"`
+        : '',
+      titleId: godPkg?.titleId,
+      kind: godPkg ? 'god_header' : inDownloadOnlyFolder ? 'stfs_dlc' : 'file',
+      godPackage: godPkg,
+      isDownloadOnlyCategory: !godPkg && inDownloadOnlyFolder,
+    };
+
+    parentNode.children.push(fileNode);
+    nodeByPath.set(fullPath, fileNode);
+
+    // Peek STFS headers for non-DataXXXX files >= 0x500 bytes (DLCs, Title Updates, XBLA, GOD headers)
+    if (
+      !godPkg &&
+      file.size >= 0x500 &&
+      !/^data\d{4}$/i.test(fileName) &&
+      !fileName.includes('.')
+    ) {
+      stfsCandidateNodes.push(fileNode);
+    }
+  }
+
+  // Peek STFS metadata (bounded to 120 packages for instant UI responsiveness)
+  const titleNameByTitleId = new Map<string, string>();
+  for (const pkg of godPackages) {
+    if (pkg.titleId && pkg.titleId !== 'XBOX360' && pkg.titleName) {
+      titleNameByTitleId.set(pkg.titleId.toUpperCase(), pkg.titleName);
+    }
+  }
+
+  const maxPeek = Math.min(stfsCandidateNodes.length, 120);
+  for (let i = 0; i < maxPeek; i++) {
+    const node = stfsCandidateNodes[i];
+    if (!node.file) continue;
+    const meta = await peekStfsHeader(node.file);
+    if (!meta) continue;
+    hasContentOrName = true;
+    const typeMeta = getStfsContentTypeMeta(meta.contentType);
+    const titleText = meta.displayName || meta.titleName;
+    node.displayLabel = titleText
+      ? `${titleText} · ${typeMeta.label}`
+      : typeMeta.label;
+    node.titleId = meta.titleId || node.titleId;
+    node.kind = typeMeta.kind;
+    node.isDownloadOnlyCategory = typeMeta.downloadOnly;
+
+    if (meta.titleId && (meta.titleName || meta.displayName)) {
+      if (!titleNameByTitleId.has(meta.titleId)) {
+        titleNameByTitleId.set(meta.titleId, meta.titleName || meta.displayName);
+      }
+    }
+  }
+
+  // Annotate TitleID folders (e.g. 4D5307E6 -> "Halo 3 (4D5307E6)") and compute folder sizes + sort
+  function finalizeTree(node: UsbTreeNode): number {
+    if (!node.isDirectory) return node.sizeBytes;
+    if (node.kind === 'title_id') {
+      const resolved = titleNameByTitleId.get(node.name.toUpperCase());
+      if (resolved) {
+        node.displayLabel = resolved;
+        node.titleId = node.name.toUpperCase();
+      }
+    }
+    let total = 0;
+    for (const child of node.children) {
+      total += finalizeTree(child);
+    }
+    node.sizeBytes = total;
+    node.children.sort((a, b) => {
+      if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
+      if (a.name.toLowerCase() === 'content') return -1;
+      if (b.name.toLowerCase() === 'content') return 1;
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    });
+    return total;
+  }
+
+  finalizeTree(rootNode);
+
+  return {
+    rootLabel: decodedNameTxt || commonRootFolder || 'Xbox 360 USB',
+    rootNode,
+    nodeByPath,
+    godPackages,
+    isXbox360Drive: hasContentOrName,
+  };
+}
+
+/**
+ * Collect all descendant File objects under a directory node (for Download Folder or Create XISO -c).
+ */
+export function collectDescendantFiles(
+  node: UsbTreeNode,
+  basePrefix: string = ''
+): Array<{ relativePath: string; file: File }> {
+  const out: Array<{ relativePath: string; file: File }> = [];
+  function walk(curr: UsbTreeNode, relPrefix: string) {
+    if (!curr.isDirectory && curr.file) {
+      out.push({
+        relativePath: relPrefix ? `${relPrefix}/${curr.name}` : curr.name,
+        file: curr.file,
+      });
+      return;
+    }
+    for (const child of curr.children) {
+      const nextPrefix =
+        curr === node
+          ? basePrefix
+          : relPrefix
+          ? `${relPrefix}/${curr.name}`
+          : curr.name;
+      walk(child, nextPrefix);
+    }
+  }
+  walk(node, basePrefix);
+  return out;
+}
