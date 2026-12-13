@@ -929,7 +929,7 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
     private enum ActivePickerRequest {
         case openISO(onPick: (URL) -> Void, onError: (String) -> Void)
         case openFolder(onPick: (URL) -> Void, onError: (String) -> Void)
-        case exportFile(URL)
+        case exportFile(URL, onComplete: ((Bool) -> Void)?)
 
         var label: String {
             switch self {
@@ -1034,27 +1034,19 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
 
     private func presentSystemFolderPicker(
         from presenter: UIViewController,
-        volumeOnly: Bool = false,
         onPick: @escaping (URL) -> Void,
         onError: @escaping (String) -> Void
     ) {
-        // Include UTType.volume (public.volume) & UTType.directory alongside UTType.folder so external USB drive roots ("NO NAME")
-        // are recognized as selectable targets by iOS FileProvider / userfsd in addition to normal subfolders.
-        let types: [UTType] = volumeOnly
-            ? [UTType.volume]
-            : [UTType.folder, UTType.volume, UTType.directory]
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+        // Minimal EdgyiOS ios_mod_manager.mm pattern: do NOT mutate allowsMultipleSelection (avoids iOS 26/27 picker freeze)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder], asCopy: false)
         picker.delegate = self
-        picker.allowsMultipleSelection = false
-        picker.shouldShowFileExtensions = true
         picker.modalPresentationStyle = .fullScreen
         picker.presentationController?.delegate = self
 
         self.activeRequest = .openFolder(onPick: onPick, onError: onError)
         self.activePicker = picker
 
-        let typeNames = types.map { $0.identifier }.joined(separator: ",")
-        XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting fullScreen (asCopy=false, types=[\(typeNames)]) via \(String(describing: type(of: presenter)))")
+        XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting fullScreen (asCopy=false, types=[public.folder]) via \(String(describing: type(of: presenter)))")
         presenter.present(picker, animated: true) {
             XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presented successfully")
         }
@@ -1099,7 +1091,7 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
         }
     }
 
-    func presentOpenFolderPicker(volumeOnly: Bool = false, onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
+    func presentOpenFolderPicker(onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
         DispatchQueue.main.async {
             if let existing = self.activePicker, !existing.isBeingDismissed, existing.presentingViewController != nil {
                 XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER ignored: another document picker is already presented")
@@ -1108,11 +1100,6 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
             guard let presenter = self.topViewController() else {
                 XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER failed: no topViewController found")
                 onError("Unable to open folder picker (no active window).")
-                return
-            }
-
-            if volumeOnly {
-                self.presentSystemFolderPicker(from: presenter, volumeOnly: true, onPick: onPick, onError: onError)
                 return
             }
 
@@ -1125,7 +1112,7 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
                 )
                 alert.addAction(UIAlertAction(title: "iOS Files / USB Drive...", style: .default) { _ in
                     if let p = self.topViewController() {
-                        self.presentSystemFolderPicker(from: p, volumeOnly: false, onPick: onPick, onError: onError)
+                        self.presentSystemFolderPicker(from: p, onPick: onPick, onError: onError)
                     }
                 })
                 for folder in localFolders.prefix(6) {
@@ -1139,7 +1126,50 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
                 return
             }
 
-            self.presentSystemFolderPicker(from: presenter, volumeOnly: false, onPick: onPick, onError: onError)
+            self.presentSystemFolderPicker(from: presenter, onPick: onPick, onError: onError)
+        }
+    }
+
+    /// Prepares a clean visible Content/0000000000000000 directory and opens iOS Save-to-Files so the user can save it straight onto their FAT32 USB drive.
+    func presentCreateXboxContentFolder(onComplete: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async {
+            let fm = FileManager.default
+            let stagingRoot = fm.temporaryDirectory.appendingPathComponent("Xbox360USBTemplate", isDirectory: true)
+            let contentDir = stagingRoot.appendingPathComponent("Content", isDirectory: true)
+            let sharedDir = contentDir.appendingPathComponent("0000000000000000", isDirectory: true)
+
+            do {
+                if fm.fileExists(atPath: stagingRoot.path) {
+                    try fm.removeItem(at: stagingRoot)
+                }
+                try fm.createDirectory(at: sharedDir, withIntermediateDirectories: true)
+                XISOLogger.shared.logSync("USB_SETUP_TEMPLATE created \(sharedDir.path)")
+            } catch {
+                XISOLogger.shared.logSync("USB_SETUP_TEMPLATE error=\(error.localizedDescription)")
+                onComplete(false)
+                return
+            }
+
+            if let existing = self.activePicker, !existing.isBeingDismissed, existing.presentingViewController != nil {
+                XISOLogger.shared.logSync("USB_SETUP_EXPORT ignored: another document picker is already presented")
+                return
+            }
+            guard let presenter = self.topViewController() else {
+                XISOLogger.shared.logSync("USB_SETUP_EXPORT failed: no topViewController found")
+                onComplete(false)
+                return
+            }
+
+            let picker = UIDocumentPickerViewController(forExporting: [contentDir], asCopy: true)
+            picker.delegate = self
+            picker.modalPresentationStyle = .fullScreen
+            picker.presentationController?.delegate = self
+            self.activeRequest = .exportFile(contentDir, onComplete: onComplete)
+            self.activePicker = picker
+            XISOLogger.shared.logSync("USB_SETUP_EXPORT presenting fullScreen for Content/0000000000000000")
+            presenter.present(picker, animated: true) {
+                XISOLogger.shared.logSync("USB_SETUP_EXPORT presented successfully")
+            }
         }
     }
 
@@ -1154,7 +1184,7 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
             picker.delegate = self
             picker.modalPresentationStyle = .fullScreen
             picker.presentationController?.delegate = self
-            self.activeRequest = .exportFile(url)
+            self.activeRequest = .exportFile(url, onComplete: nil)
             self.activePicker = picker
             presenter.present(picker, animated: true) {
                 XISOLogger.shared.logSync("EXPORT_PICKER presented successfully")
@@ -1224,8 +1254,10 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
                     onPick(first)
                 }
             }
-        case .exportFile:
-            break
+        case .exportFile(_, let onComplete):
+            DispatchQueue.main.async {
+                onComplete?(true)
+            }
         }
     }
 
@@ -1239,17 +1271,25 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        let tag = activeRequest?.label ?? "NONE"
+        let req = activeRequest
+        let tag = req?.label ?? "NONE"
         XISOLogger.shared.logSync("UIKIT_PICKER[\(tag)] cancelled by user")
         activeRequest = nil
         activePicker = nil
+        if case .exportFile(_, let onComplete) = req {
+            DispatchQueue.main.async { onComplete?(false) }
+        }
     }
 
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        let tag = activeRequest?.label ?? "NONE"
+        let req = activeRequest
+        let tag = req?.label ?? "NONE"
         XISOLogger.shared.logSync("UIKIT_PICKER[\(tag)] presentationControllerDidDismiss")
         activeRequest = nil
         activePicker = nil
+        if case .exportFile(_, let onComplete) = req {
+            DispatchQueue.main.async { onComplete?(false) }
+        }
     }
 }
 
@@ -2182,13 +2222,312 @@ struct DiagnosticLogView: View {
     }
 }
 
+// MARK: - Interactive 4-Step Xbox 360 USB Setup Guide (No PC Needed, Localized in 25 Languages)
+
+struct XboxUSBSetupGuideSheet: View {
+    let selectedLanguage: String
+    let onFinishAndPickFolder: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var currentStep: Int = 1
+    @State private var createdContentSuccessfully: Bool = false
+
+    private let xboxGreen = Color(red: 0.063, green: 0.486, blue: 0.063)
+    private let darkBg = Color(red: 0.035, green: 0.051, blue: 0.086)
+    private let cardBg = Color(red: 0.067, green: 0.094, blue: 0.153)
+
+    private var guide: USBGuideL10n {
+        getUSBGuideStrings(for: selectedLanguage)
+    }
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                darkBg.ignoresSafeArea()
+
+                VStack(spacing: 18) {
+                    // Step Progress Indicator (1..4)
+                    HStack(spacing: 8) {
+                        ForEach(1...4, id: \.self) { step in
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    currentStep = step
+                                }
+                            } label: {
+                                VStack(spacing: 4) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(step == currentStep ? xboxGreen : (step < currentStep ? Color.green.opacity(0.35) : Color.white.opacity(0.1)))
+                                            .frame(width: 30, height: 30)
+                                        if step < currentStep || (step == 2 && createdContentSuccessfully) {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.bold())
+                                                .foregroundColor(.white)
+                                        } else {
+                                            Text("\(step)")
+                                                .font(.caption.bold())
+                                                .foregroundColor(.white)
+                                        }
+                                    }
+                                    Rectangle()
+                                        .fill(step <= currentStep ? xboxGreen : Color.white.opacity(0.12))
+                                        .frame(height: 3)
+                                        .cornerRadius(2)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+
+                    Text("\(guide.stepCounterPrefix) \(currentStep) / 4")
+                        .font(.caption.bold().monospaced())
+                        .foregroundColor(.green)
+
+                    ScrollView {
+                        VStack(spacing: 18) {
+                            stepContentCard
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                    }
+
+                    // Bottom Step Navigation Bar
+                    HStack(spacing: 12) {
+                        if currentStep > 1 {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    currentStep -= 1
+                                }
+                            } label: {
+                                HStack {
+                                    Image(systemName: "chevron.left")
+                                    Text(guide.prevButton)
+                                        .fontWeight(.semibold)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .background(Color.white.opacity(0.12))
+                                .foregroundColor(.white)
+                                .cornerRadius(12)
+                            }
+                        }
+
+                        if currentStep < 4 {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    currentStep += 1
+                                }
+                            } label: {
+                                HStack {
+                                    Text(guide.nextButton)
+                                        .fontWeight(.semibold)
+                                    Image(systemName: "chevron.right")
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .background(xboxGreen)
+                                .foregroundColor(.white)
+                                .cornerRadius(12)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+            }
+            .navigationTitle(guide.guideNavTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(guide.closeButton) {
+                        dismiss()
+                    }
+                    .foregroundColor(.green)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private var stepContentCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch currentStep {
+            case 1:
+                HStack(spacing: 12) {
+                    Image(systemName: "externaldrive.fill.badge.minus")
+                        .font(.system(size: 34))
+                        .foregroundColor(.green)
+                    Text(guide.step1Title)
+                        .font(.headline.bold())
+                        .foregroundColor(.white)
+                }
+
+                Text(guide.step1Body)
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.92))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "info.circle.fill")
+                        .foregroundColor(.cyan)
+                    Text(guide.step1Tip)
+                        .font(.caption)
+                        .foregroundColor(.cyan)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .background(Color.cyan.opacity(0.12))
+                .cornerRadius(10)
+
+            case 2:
+                HStack(spacing: 12) {
+                    Image(systemName: "folder.fill.badge.plus")
+                        .font(.system(size: 34))
+                        .foregroundColor(.green)
+                    Text(guide.step2Title)
+                        .font(.headline.bold())
+                        .foregroundColor(.white)
+                }
+
+                Text(guide.step2Body)
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.92))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("NO NAME/")
+                        .font(.caption.monospaced().bold())
+                        .foregroundColor(.gray)
+                    Text(" └── Content/")
+                        .font(.caption.monospaced().bold())
+                        .foregroundColor(.green)
+                    Text("      └── 0000000000000000/")
+                        .font(.caption.monospaced().bold())
+                        .foregroundColor(.green)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.black.opacity(0.35))
+                .cornerRadius(8)
+
+                Button {
+                    NativeFilesPresenter.shared.presentCreateXboxContentFolder { success in
+                        if success {
+                            createdContentSuccessfully = true
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: "folder.badge.plus")
+                        Text(guide.step2CreateButton)
+                            .fontWeight(.semibold)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(xboxGreen)
+                    .foregroundColor(.white)
+                    .cornerRadius(12)
+                }
+
+                if createdContentSuccessfully {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundColor(.green)
+                        Text(guide.step2CreatedSuccess)
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.green)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.green.opacity(0.14))
+                    .cornerRadius(10)
+                }
+
+            case 3:
+                HStack(spacing: 12) {
+                    Image(systemName: "gamecontroller.fill")
+                        .font(.system(size: 34))
+                        .foregroundColor(.green)
+                    Text(guide.step3Title)
+                        .font(.headline.bold())
+                        .foregroundColor(.white)
+                }
+
+                Text(guide.step3Body)
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.92))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    Text(guide.step3Warning)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.14))
+                .cornerRadius(10)
+
+            default:
+                HStack(spacing: 12) {
+                    Image(systemName: "opticaldisc.fill")
+                        .font(.system(size: 34))
+                        .foregroundColor(.green)
+                    Text(guide.step4Title)
+                        .font(.headline.bold())
+                        .foregroundColor(.white)
+                }
+
+                Text(guide.step4Body)
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.92))
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                        onFinishAndPickFolder()
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: "folder.fill")
+                        Text(guide.step4SelectButton)
+                            .fontWeight(.semibold)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(xboxGreen)
+                    .foregroundColor(.white)
+                    .cornerRadius(12)
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBg)
+        .cornerRadius(16)
+    }
+}
+
 // MARK: - Main ContentView (Direct Native UIKit Pickers + Full-Screen NavigationStack for Feather & LiveContainer)
+
+private enum ActiveModalSheet: String, Identifiable {
+    case settings
+    case usbGuide
+    var id: String { rawValue }
+}
 
 struct ContentView: View {
     @StateObject private var vm = XISOViewModel()
     @AppStorage("extract_xiso_language") private var selectedLanguage: String = "system"
     @State private var activeTab: MainAppTab = .extract
-    @State private var showSettingsSheet = false
+    @State private var activeModalSheet: ActiveModalSheet?
 
     private let xboxGreen = Color(red: 0.063, green: 0.486, blue: 0.063)
     private let darkBg = Color(red: 0.035, green: 0.051, blue: 0.086)
@@ -2196,6 +2535,10 @@ struct ContentView: View {
 
     private var l10n: L10nStrings {
         getLocalizedStrings(for: selectedLanguage)
+    }
+
+    private var usbGuideL10n: USBGuideL10n {
+        getUSBGuideStrings(for: selectedLanguage)
     }
 
     var body: some View {
@@ -2211,8 +2554,15 @@ struct ContentView: View {
                 .navigationViewStyle(.stack)
             }
         }
-        .sheet(isPresented: $showSettingsSheet) {
-            SettingsLanguageSheet(selectedLanguage: $selectedLanguage)
+        .sheet(item: $activeModalSheet) { sheet in
+            switch sheet {
+            case .settings:
+                SettingsLanguageSheet(selectedLanguage: $selectedLanguage)
+            case .usbGuide:
+                XboxUSBSetupGuideSheet(selectedLanguage: selectedLanguage) {
+                    triggerFolderPicker()
+                }
+            }
         }
         .onOpenURL { incomingURL in
             XISOLogger.shared.logSync("ON_OPEN_URL url=\(incomingURL.absoluteString)")
@@ -2235,10 +2585,9 @@ struct ContentView: View {
         )
     }
 
-    private func triggerFolderPicker(volumeOnly: Bool = false) {
-        XISOLogger.shared.logSync("UI_ACTION tap Select Xbox USB / Folder (volumeOnly=\(volumeOnly))")
+    private func triggerFolderPicker() {
+        XISOLogger.shared.logSync("UI_ACTION tap Select Xbox USB / Folder (direct UIKit [public.folder])")
         NativeFilesPresenter.shared.presentOpenFolderPicker(
-            volumeOnly: volumeOnly,
             onPick: { pickedURL in
                 activeTab = .usbCreate
                 vm.openXboxUSBRoot(at: pickedURL)
@@ -2292,7 +2641,7 @@ struct ContentView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button {
-                    showSettingsSheet = true
+                    activeModalSheet = .settings
                 } label: {
                     Image(systemName: "gearshape.fill")
                         .foregroundColor(.green)
@@ -2364,7 +2713,7 @@ struct ContentView: View {
                     .padding(.horizontal, 28)
 
                 Button {
-                    triggerFolderPicker(volumeOnly: false)
+                    triggerFolderPicker()
                 } label: {
                     HStack {
                         Image(systemName: "externaldrive.fill")
@@ -2379,19 +2728,19 @@ struct ContentView: View {
                 }
 
                 Button {
-                    triggerFolderPicker(volumeOnly: true)
+                    activeModalSheet = .usbGuide
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "externaldrive.badge.checkmark")
-                        Text("USB Volume (public.volume)")
-                            .fontWeight(.medium)
+                    HStack(spacing: 8) {
+                        Image(systemName: "book.fill")
+                        Text(usbGuideL10n.guideButtonTitle)
+                            .fontWeight(.semibold)
                     }
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundColor(.green)
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 20)
                     .background(Color.green.opacity(0.14))
-                    .cornerRadius(10)
+                    .cornerRadius(12)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2412,6 +2761,12 @@ struct ContentView: View {
                             .lineLimit(1)
                     }
                     Spacer()
+                    Button {
+                        activeModalSheet = .usbGuide
+                    } label: {
+                        Image(systemName: "questionmark.circle.fill")
+                            .foregroundColor(.green)
+                    }
                     Button(l10n.changeFolderButton) {
                         triggerFolderPicker()
                     }
