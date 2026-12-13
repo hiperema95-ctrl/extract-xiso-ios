@@ -145,6 +145,14 @@ int xiso_create_from_folder(
     void *user_data
 );
 
+/* Streaming ZIP & ZIP64 archive extractor (handles >4GB Xbox 360 folders & Apple Files.app ZIPs) */
+int xiso_extract_zip(
+    const char *zip_path,
+    const char *dest_dir,
+    xiso_progress_cb progress_cb,
+    void *user_data
+);
+
 #ifdef __cplusplus
 }
 #endif

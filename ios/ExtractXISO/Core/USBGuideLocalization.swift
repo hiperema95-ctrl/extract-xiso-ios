@@ -582,3 +582,297 @@ func getUSBGuideStrings(for choice: String) -> USBGuideL10n {
         )
     }
 }
+
+/// Localized strings for Tab 2 direct local folder browser (On My iPhone -> Extract-XISO) and .ZIP folder import across all 25 languages.
+struct USBImportL10n {
+    let importZipButton: String
+    let localFoldersTitle: String
+    let localFoldersEmptyHint: String
+    let openInFilesButton: String
+    let refreshButton: String
+    let directFolderButton: String
+    let extractingZipTitle: String
+    let step4AltHint: String
+}
+
+func getUSBImportStrings(for choice: String) -> USBImportL10n {
+    let code = resolveIOSLanguageCode(choice)
+    switch code {
+    case "it":
+        return USBImportL10n(
+            importZipButton: "Importa cartella .ZIP",
+            localFoldersTitle: "Cartelle in Extract-XISO (Sul mio iPhone)",
+            localFoldersEmptyHint: "Metodo 1 (più veloce): nell'app File di Apple copia la cartella «Content» dalla chiavetta USB dentro «Sul mio iPhone → Extract-XISO», poi tocca Aggiorna qui sopra.\n\nMetodo 2 (.ZIP): nell'app File tieni premuto sulla cartella «Content» (o su un singolo gioco) → «Comprimi», poi tocca «Importa cartella .ZIP».",
+            openInFilesButton: "Apri in File",
+            refreshButton: "Aggiorna",
+            directFolderButton: "Selettore cartella USB",
+            extractingZipTitle: "Estrazione archivio .ZIP in corso...",
+            step4AltHint: "Se il pulsante \"Apri\" su iOS/Feather non seleziona le cartelle: copia «Content» in «Sul mio iPhone → Extract-XISO» con l'app File (apparirà subito qui dentro!), oppure comprimi la cartella in .ZIP e usa «Importa cartella .ZIP»."
+        )
+    case "es":
+        return USBImportL10n(
+            importZipButton: "Importar carpeta .ZIP",
+            localFoldersTitle: "Carpetas en Extract-XISO (En mi iPhone)",
+            localFoldersEmptyHint: "Método 1 (más rápido): en la app Archivos copia la carpeta «Content» del USB a «En mi iPhone → Extract-XISO» y toca Actualizar.\n\nMétodo 2 (.ZIP): mantén pulsada «Content» → «Comprimir» y toca «Importar carpeta .ZIP».",
+            openInFilesButton: "Abrir en Archivos",
+            refreshButton: "Actualizar",
+            directFolderButton: "Selector de carpeta USB",
+            extractingZipTitle: "Extrayendo archivo .ZIP...",
+            step4AltHint: "Si \"Abrir\" no selecciona carpetas en Feather/iOS: copia «Content» a «En mi iPhone → Extract-XISO» (aparecerá aquí al instante) o comprímela en .ZIP y usa «Importar carpeta .ZIP»."
+        )
+    case "fr":
+        return USBImportL10n(
+            importZipButton: "Importer un dossier .ZIP",
+            localFoldersTitle: "Dossiers dans Extract-XISO (Sur mon iPhone)",
+            localFoldersEmptyHint: "Méthode 1 (plus rapide) : dans l'app Fichiers, copiez le dossier « Content » de la clé USB vers « Sur mon iPhone → Extract-XISO », puis touchez Actualiser.\n\nMéthode 2 (.ZIP) : maintenez le doigt sur « Content » → « Compresser », puis touchez « Importer un dossier .ZIP ».",
+            openInFilesButton: "Ouvrir dans Fichiers",
+            refreshButton: "Actualiser",
+            directFolderButton: "Sélecteur dossier USB",
+            extractingZipTitle: "Extraction du fichier .ZIP...",
+            step4AltHint: "Si \"Ouvrir\" ne sélectionne pas les dossiers sur Feather/iOS : copiez « Content » dans « Sur mon iPhone → Extract-XISO » ou compressez-le en .ZIP puis importez-le ici."
+        )
+    case "de":
+        return USBImportL10n(
+            importZipButton: ".ZIP-Ordner importieren",
+            localFoldersTitle: "Ordner in Extract-XISO (Auf meinem iPhone)",
+            localFoldersEmptyHint: "Methode 1 (schnellste): Kopiere «Content» in der Dateien-App vom USB-Stick nach «Auf meinem iPhone → Extract-XISO» und tippe auf Aktualisieren.\n\nMethode 2 (.ZIP): Halte «Content» gedrückt → «Komprimieren» und tippe auf «.ZIP-Ordner importieren».",
+            openInFilesButton: "In Dateien öffnen",
+            refreshButton: "Aktualisieren",
+            directFolderButton: "USB-Ordnerauswahl",
+            extractingZipTitle: ".ZIP-Archiv wird entpackt...",
+            step4AltHint: "Falls \"Öffnen\" unter Feather/iOS keine Ordner auswählt: kopiere «Content» nach «Auf meinem iPhone → Extract-XISO» oder komprimiere ihn als .ZIP."
+        )
+    case "pt":
+        return USBImportL10n(
+            importZipButton: "Importar pasta .ZIP",
+            localFoldersTitle: "Pastas em Extract-XISO (No Meu iPhone)",
+            localFoldersEmptyHint: "Método 1 (mais rápido): no app Arquivos copie «Content» do USB para «No Meu iPhone → Extract-XISO» e toque em Atualizar.\n\nMétodo 2 (.ZIP): pressione e segure «Content» → «Comprimir» e toque em «Importar pasta .ZIP».",
+            openInFilesButton: "Abrir em Arquivos",
+            refreshButton: "Atualizar",
+            directFolderButton: "Seletor de pasta USB",
+            extractingZipTitle: "Extraindo arquivo .ZIP...",
+            step4AltHint: "Se \"Abrir\" não selecionar pastas no Feather/iOS: copie «Content» para «No Meu iPhone → Extract-XISO» ou comprima em .ZIP e importe aqui."
+        )
+    case "ru":
+        return USBImportL10n(
+            importZipButton: "Импорт папки .ZIP",
+            localFoldersTitle: "Папки в Extract-XISO (На iPhone)",
+            localFoldersEmptyHint: "Способ 1 (быстрее): в «Файлах» скопируйте папку «Content» с USB в «На iPhone → Extract-XISO» и нажмите Обновить.\n\nСпособ 2 (.ZIP): удерживайте «Content» → «Сжать», затем нажмите «Импорт папки .ZIP».",
+            openInFilesButton: "Открыть в Файлах",
+            refreshButton: "Обновить",
+            directFolderButton: "Выбор папки USB",
+            extractingZipTitle: "Распаковка .ZIP...",
+            step4AltHint: "Если кнопка «Открыть» не выбирает папки: скопируйте «Content» в «На iPhone → Extract-XISO» или сожмите в .ZIP и импортируйте здесь."
+        )
+    case "ja":
+        return USBImportL10n(
+            importZipButton: ".ZIPフォルダを読み込む",
+            localFoldersTitle: "Extract-XISO内のフォルダ (このiPhone内)",
+            localFoldersEmptyHint: "方法1（最速）：Apple「ファイル」アプリでUSBの「Content」を「このiPhone内 → Extract-XISO」にコピーし、更新をタップします。\n\n方法2（.ZIP）：「Content」を長押し →「圧縮」し、「.ZIPフォルダを読み込む」をタップします。",
+            openInFilesButton: "ファイルで開く",
+            refreshButton: "更新",
+            directFolderButton: "USBフォルダ選択",
+            extractingZipTitle: ".ZIPを展開中...",
+            step4AltHint: "「開く」でフォルダ選択できない場合は、「Content」を「このiPhone内 → Extract-XISO」にコピーするか、.ZIPに圧縮して読み込んでください。"
+        )
+    case "zh-Hans":
+        return USBImportL10n(
+            importZipButton: "导入 .ZIP 文件夹",
+            localFoldersTitle: "Extract-XISO 中的文件夹（我的 iPhone）",
+            localFoldersEmptyHint: "方法 1（最快）：在“文件”App 中将 U 盘的“Content”文件夹复制到“我的 iPhone → Extract-XISO”，然后点击刷新。\n\n方法 2（.ZIP）：长按“Content”→“压缩”，然后点击“导入 .ZIP 文件夹”。",
+            openInFilesButton: "在“文件”中打开",
+            refreshButton: "刷新",
+            directFolderButton: "直接选择 USB 文件夹",
+            extractingZipTitle: "正在解压 .ZIP...",
+            step4AltHint: "如果“打开”无法选择文件夹：请将“Content”复制到“我的 iPhone → Extract-XISO”，或将其压缩为 .ZIP 后在此导入。"
+        )
+    case "zh-Hant":
+        return USBImportL10n(
+            importZipButton: "匯入 .ZIP 資料夾",
+            localFoldersTitle: "Extract-XISO 中的資料夾（我的 iPhone）",
+            localFoldersEmptyHint: "方法 1（最快）：在「檔案」App 將 USB 的「Content」資料夾複製到「我的 iPhone → Extract-XISO」，然後點一下重新整理。\n\n方法 2（.ZIP）：長按「Content」→「壓縮」，然後點一下「匯入 .ZIP 資料夾」。",
+            openInFilesButton: "在「檔案」中開啟",
+            refreshButton: "重新整理",
+            directFolderButton: "直接選擇 USB 資料夾",
+            extractingZipTitle: "正在解壓縮 .ZIP...",
+            step4AltHint: "若「開啟」無法選取資料夾：請將「Content」複製到「我的 iPhone → Extract-XISO」，或壓縮成 .ZIP 後在此匯入。"
+        )
+    case "ko":
+        return USBImportL10n(
+            importZipButton: ".ZIP 폴더 가져오기",
+            localFoldersTitle: "Extract-XISO 폴더 (나의 iPhone)",
+            localFoldersEmptyHint: "방법 1(가장 빠름): Apple 파일 앱에서 USB의 «Content» 폴더를 «나의 iPhone → Extract-XISO»로 복사한 뒤 새로고침을 누르세요.\n\n방법 2(.ZIP): «Content» 길게 누르기 → «압축» 후 «.ZIP 폴더 가져오기»를 누르세요.",
+            openInFilesButton: "파일에서 열기",
+            refreshButton: "새로고침",
+            directFolderButton: "USB 폴더 직접 선택",
+            extractingZipTitle: ".ZIP 압축 해제 중...",
+            step4AltHint: "«열기»로 폴더가 선택되지 않으면 «Content»를 «나의 iPhone → Extract-XISO»에 복사하거나 .ZIP으로 압축해 가져오세요."
+        )
+    case "ar":
+        return USBImportL10n(
+            importZipButton: "استيراد مجلد .ZIP",
+            localFoldersTitle: "مجلدات Extract-XISO (على iPhone)",
+            localFoldersEmptyHint: "الطريقة 1 (الأسرع): في تطبيق الملفات انسخ مجلد «Content» من USB إلى «على iPhone ← Extract-XISO» ثم اضغط تحديث.\n\nالطريقة 2 (.ZIP): اضغط مطولاً على «Content» ← «ضغط» ثم اضغط «استيراد مجلد .ZIP».",
+            openInFilesButton: "فتح في الملفات",
+            refreshButton: "تحديث",
+            directFolderButton: "اختيار مجلد USB مباشر",
+            extractingZipTitle: "جاري فك ضغط .ZIP...",
+            step4AltHint: "إذا لم يعمل زر «فتح» للمجلدات: انسخ «Content» إلى «على iPhone ← Extract-XISO» أو اضغطه كملف .ZIP واستورده هنا."
+        )
+    case "hi":
+        return USBImportL10n(
+            importZipButton: ".ZIP फ़ोल्डर इम्पोर्ट करें",
+            localFoldersTitle: "Extract-XISO फ़ोल्डर (मेरे iPhone पर)",
+            localFoldersEmptyHint: "तरीका 1 (सबसे तेज़): Apple Files ऐप में USB से «Content» फ़ोल्डर को «On My iPhone → Extract-XISO» में कॉपी करें और रिफ्रेश दबाएं।\n\nतरीका 2 (.ZIP): «Content» को दबाकर रखें → «Compress» करें और «.ZIP फ़ोल्डर इम्पोर्ट करें» चुनें।",
+            openInFilesButton: "Files में खोलें",
+            refreshButton: "रिफ्रेश",
+            directFolderButton: "सीधा USB फ़ोल्डर चुनें",
+            extractingZipTitle: ".ZIP निकाला जा रहा है...",
+            step4AltHint: "यदि \"Open\" फ़ोल्डर नहीं चुनता: «Content» को «On My iPhone → Extract-XISO» में कॉपी करें या .ZIP बनाकर इम्पोर्ट करें।"
+        )
+    case "tr":
+        return USBImportL10n(
+            importZipButton: ".ZIP Klasörü İçe Aktar",
+            localFoldersTitle: "Extract-XISO Klasörleri (iPhone'umda)",
+            localFoldersEmptyHint: "Yöntem 1 (en hızlı): Dosyalar uygulamasında USB'deki «Content» klasörünü «iPhone'umda → Extract-XISO» içine kopyalayın ve Yenile'ye dokunun.\n\nYöntem 2 (.ZIP): «Content» üzerine basılı tutun → «Sıkıştır», ardından «.ZIP Klasörü İçe Aktar»a dokunun.",
+            openInFilesButton: "Dosyalar'da Aç",
+            refreshButton: "Yenile",
+            directFolderButton: "Doğrudan USB Klasörü",
+            extractingZipTitle: ".ZIP çıkarılıyor...",
+            step4AltHint: "\"Aç\" klasör seçmiyorsa: «Content» klasörünü «iPhone'umda → Extract-XISO» içine kopyalayın veya .ZIP yapıp buradan içe aktarın."
+        )
+    case "nl":
+        return USBImportL10n(
+            importZipButton: ".ZIP-map importeren",
+            localFoldersTitle: "Mappen in Extract-XISO (Op mijn iPhone)",
+            localFoldersEmptyHint: "Methode 1 (snelst): kopieer «Content» in de Bestanden-app van USB naar «Op mijn iPhone → Extract-XISO» en tik op Vernieuwen.\n\nMethode 2 (.ZIP): houd «Content» ingedrukt → «Comprimeer» en tik op «.ZIP-map importeren».",
+            openInFilesButton: "Open in Bestanden",
+            refreshButton: "Vernieuwen",
+            directFolderButton: "Directe USB-mapkiezer",
+            extractingZipTitle: ".ZIP wordt uitgepakt...",
+            step4AltHint: "Werkt \"Open\" niet voor mappen? Kopieer «Content» naar «Op mijn iPhone → Extract-XISO» of comprimeer als .ZIP en importeer hier."
+        )
+    case "pl":
+        return USBImportL10n(
+            importZipButton: "Importuj folder .ZIP",
+            localFoldersTitle: "Foldery w Extract-XISO (Na moim iPhonie)",
+            localFoldersEmptyHint: "Metoda 1 (najszybsza): w aplikacji Pliki skopiuj «Content» z USB do «Na moim iPhonie → Extract-XISO» i kliknij Odśwież.\n\nMetoda 2 (.ZIP): przytrzymaj «Content» → «Kompresuj», a potem kliknij «Importuj folder .ZIP».",
+            openInFilesButton: "Otwórz w Plikach",
+            refreshButton: "Odśwież",
+            directFolderButton: "Wybór folderu USB",
+            extractingZipTitle: "Rozpakowywanie .ZIP...",
+            step4AltHint: "Jeśli przycisk «Otwórz» nie wybiera folderów: skopiuj «Content» do «Na moim iPhonie → Extract-XISO» lub spakuj do .ZIP i zaimportuj tutaj."
+        )
+    case "sv":
+        return USBImportL10n(
+            importZipButton: "Importera .ZIP-mapp",
+            localFoldersTitle: "Mappar i Extract-XISO (På min iPhone)",
+            localFoldersEmptyHint: "Metod 1 (snabbast): kopiera «Content» i Filer-appen från USB till «På min iPhone → Extract-XISO» och tryck Uppdatera.\n\nMetod 2 (.ZIP): håll ned på «Content» → «Komprimera» och tryck «Importera .ZIP-mapp».",
+            openInFilesButton: "Öppna i Filer",
+            refreshButton: "Uppdatera",
+            directFolderButton: "Direkt USB-mappväljare",
+            extractingZipTitle: "Packar upp .ZIP...",
+            step4AltHint: "Om \"Öppna\" inte väljer mappar: kopiera «Content» till «På min iPhone → Extract-XISO» eller komprimera till .ZIP och importera här."
+        )
+    case "uk":
+        return USBImportL10n(
+            importZipButton: "Імпорт папки .ZIP",
+            localFoldersTitle: "Папки в Extract-XISO (На iPhone)",
+            localFoldersEmptyHint: "Спосіб 1 (найшвидший): у «Файлах» скопіюйте «Content» з USB у «На iPhone → Extract-XISO» і натисніть Оновити.\n\nСпосіб 2 (.ZIP): утримуйте «Content» → «Стиснути», потім натисніть «Імпорт папки .ZIP».",
+            openInFilesButton: "Відкрити у Файлах",
+            refreshButton: "Оновити",
+            directFolderButton: "Прямий вибір папки USB",
+            extractingZipTitle: "Розпакування .ZIP...",
+            step4AltHint: "Якщо кнопка «Відкрити» не вибирає папки: скопіюйте «Content» у «На iPhone → Extract-XISO» або стисніть у .ZIP та імпортуйте тут."
+        )
+    case "vi":
+        return USBImportL10n(
+            importZipButton: "Nhập thư mục .ZIP",
+            localFoldersTitle: "Thư mục trong Extract-XISO (Trên iPhone)",
+            localFoldersEmptyHint: "Cách 1 (nhanh nhất): trong ứng dụng Tệp, sao chép «Content» từ USB vào «Trên iPhone → Extract-XISO» rồi nhấn Làm mới.\n\nCách 2 (.ZIP): nhấn giữ «Content» → «Nén», rồi nhấn «Nhập thư mục .ZIP».",
+            openInFilesButton: "Mở trong Tệp",
+            refreshButton: "Làm mới",
+            directFolderButton: "Chọn thư mục USB trực tiếp",
+            extractingZipTitle: "Đang giải nén .ZIP...",
+            step4AltHint: "Nếu nút \"Mở\" không chọn được thư mục: sao chép «Content» vào «Trên iPhone → Extract-XISO» hoặc nén thành .ZIP rồi nhập tại đây."
+        )
+    case "th":
+        return USBImportL10n(
+            importZipButton: "นำเข้าโฟลเดอร์ .ZIP",
+            localFoldersTitle: "โฟลเดอร์ใน Extract-XISO (ใน iPhone ของฉัน)",
+            localFoldersEmptyHint: "วิธีที่ 1 (เร็วสุด): ในแอปไฟล์คัดลอก «Content» จาก USB ไปที่ «ใน iPhone ของฉัน → Extract-XISO» แล้วแตะรีเฟรช\n\nวิธีที่ 2 (.ZIP): กดค้างที่ «Content» → «บีบอัด» แล้วแตะ «นำเข้าโฟลเดอร์ .ZIP»",
+            openInFilesButton: "เปิดในแอปไฟล์",
+            refreshButton: "รีเฟรช",
+            directFolderButton: "เลือกโฟลเดอร์ USB โดยตรง",
+            extractingZipTitle: "กำลังแตกไฟล์ .ZIP...",
+            step4AltHint: "หากปุ่ม \"เปิด\" ไม่เลือกโฟลเดอร์: คัดลอก «Content» ไปที่ «ใน iPhone ของฉัน → Extract-XISO» หรือบีบอัดเป็น .ZIP แล้วนำเข้าที่นี่"
+        )
+    case "id":
+        return USBImportL10n(
+            importZipButton: "Impor Folder .ZIP",
+            localFoldersTitle: "Folder di Extract-XISO (Di iPhone Saya)",
+            localFoldersEmptyHint: "Cara 1 (tercepat): di app File salin «Content» dari USB ke «Di iPhone Saya → Extract-XISO» lalu ketuk Segarkan.\n\nCara 2 (.ZIP): tekan lama «Content» → «Kompres», lalu ketuk «Impor Folder .ZIP».",
+            openInFilesButton: "Buka di File",
+            refreshButton: "Segarkan",
+            directFolderButton: "Pilih Folder USB Langsung",
+            extractingZipTitle: "Mengekstrak .ZIP...",
+            step4AltHint: "Jika tombol \"Buka\" tidak memilih folder: salin «Content» ke «Di iPhone Saya → Extract-XISO» atau kompres jadi .ZIP lalu impor di sini."
+        )
+    case "cs":
+        return USBImportL10n(
+            importZipButton: "Importovat složku .ZIP",
+            localFoldersTitle: "Složky v Extract-XISO (V mém iPhonu)",
+            localFoldersEmptyHint: "Metoda 1 (nejrychlejší): v aplikaci Soubory zkopírujte «Content» z USB do «V mém iPhonu → Extract-XISO» a klepněte na Obnovit.\n\nMetoda 2 (.ZIP): podržte «Content» → «Komprimovat» a klepněte na «Importovat složku .ZIP».",
+            openInFilesButton: "Otevřít v Souborech",
+            refreshButton: "Obnovit",
+            directFolderButton: "Přímý výběr složky USB",
+            extractingZipTitle: "Rozbalování .ZIP...",
+            step4AltHint: "Pokud tlačítko «Otevřít» nevybírá složky: zkopírujte «Content» do «V mém iPhonu → Extract-XISO» nebo ji zabalte do .ZIP a importujte zde."
+        )
+    case "el":
+        return USBImportL10n(
+            importZipButton: "Εισαγωγή φακέλου .ZIP",
+            localFoldersTitle: "Φάκελοι στο Extract-XISO (Στο iPhone μου)",
+            localFoldersEmptyHint: "Μέθοδος 1 (πιο γρήγορη): στην εφαρμογή Αρχεία αντιγράψτε το «Content» από το USB στο «Στο iPhone μου → Extract-XISO» και πατήστε Ανανέωση.\n\nΜέθοδος 2 (.ZIP): πατήστε παρατεταμένα «Content» → «Συμπίεση» και πατήστε «Εισαγωγή φακέλου .ZIP».",
+            openInFilesButton: "Άνοιγμα στα Αρχεία",
+            refreshButton: "Ανανέωση",
+            directFolderButton: "Άμεση επιλογή φακέλου USB",
+            extractingZipTitle: "Αποσυμπίεση .ZIP...",
+            step4AltHint: "Αν το «Άνοιγμα» δεν επιλέγει φακέλους: αντιγράψτε το «Content» στο «Στο iPhone μου → Extract-XISO» ή συμπιέστε το σε .ZIP και εισάγετέ το εδώ."
+        )
+    case "ro":
+        return USBImportL10n(
+            importZipButton: "Importă folder .ZIP",
+            localFoldersTitle: "Foldere în Extract-XISO (Pe iPhone)",
+            localFoldersEmptyHint: "Metoda 1 (cea mai rapidă): în aplicația Fișiere copiază «Content» de pe USB în «Pe iPhone → Extract-XISO» și apasă Reîmprospătare.\n\nMetoda 2 (.ZIP): ține apăsat pe «Content» → «Comprimare», apoi apasă «Importă folder .ZIP».",
+            openInFilesButton: "Deschide în Fișiere",
+            refreshButton: "Reîmprospătare",
+            directFolderButton: "Selector folder USB",
+            extractingZipTitle: "Se extrage .ZIP...",
+            step4AltHint: "Dacă «Deschide» nu selectează foldere: copiază «Content» în «Pe iPhone → Extract-XISO» sau comprimă-l în .ZIP și importă-l aici."
+        )
+    case "hu":
+        return USBImportL10n(
+            importZipButton: ".ZIP mappa importálása",
+            localFoldersTitle: "Mappák az Extract-XISO-ban (Az iPhone-omon)",
+            localFoldersEmptyHint: "1. módszer (leggyorsabb): a Fájlok appban másold a «Content» mappát az USB-ről az «Az iPhone-omon → Extract-XISO» mappába, majd koppints a Frissítésre.\n\n2. módszer (.ZIP): tartsd nyomva a «Content» mappát → «Tömörítés», majd koppints a «.ZIP mappa importálása» gombra.",
+            openInFilesButton: "Megnyitás Fájlokban",
+            refreshButton: "Frissítés",
+            directFolderButton: "Közvetlen USB mappaválasztó",
+            extractingZipTitle: ".ZIP kicsomagolása...",
+            step4AltHint: "Ha a «Megnyitás» nem választ ki mappákat: másold a «Content» mappát az «Az iPhone-omon → Extract-XISO» mappába vagy tömörítsd .ZIP-be és importáld itt."
+        )
+    default: // English
+        return USBImportL10n(
+            importZipButton: "Import .ZIP Folder",
+            localFoldersTitle: "Folders in Extract-XISO (On My iPhone)",
+            localFoldersEmptyHint: "Method 1 (fastest): In Apple's Files app, copy the «Content» folder from your USB drive into «On My iPhone → Extract-XISO», then tap Refresh above.\n\nMethod 2 (.ZIP): Long-press «Content» (or a single game folder) in Files → «Compress», then tap «Import .ZIP Folder» above.",
+            openInFilesButton: "Open in Files",
+            refreshButton: "Refresh",
+            directFolderButton: "USB Folder Picker",
+            extractingZipTitle: "Extracting .ZIP archive...",
+            step4AltHint: "If iOS/Feather's \"Open\" button does not select folders: copy «Content» into «On My iPhone → Extract-XISO» using Apple Files (it appears right inside the app!), or compress it to .ZIP and use «Import .ZIP Folder»."
+        )
+    }
+}
+

@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <time.h>
+#include <zlib.h>
 
 #define XDVDFS_SECTOR_SIZE 2048ULL
 #define XDVDFS_VD_SECTOR 32ULL
@@ -41,6 +42,10 @@ static uint16_t read_le16(const uint8_t *p) {
 
 static uint32_t read_le32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static uint64_t read_le64(const uint8_t *p) {
+    return (uint64_t)read_le32(p) | ((uint64_t)read_le32(p + 4) << 32);
 }
 
 static uint16_t read_be16(const uint8_t *p) {
@@ -1739,5 +1744,327 @@ int xiso_copy_usb_item_to_local(
     int res = copy_recursive_internal(src_path, dest_path, buf, buf_size, &copied, total_files, progress_cb, user_data, 0);
     free(buf);
     return res;
+}
+
+/* =========================================================================
+ * Streaming ZIP & ZIP64 Extractor (supports >4GB Xbox 360 Content.zip
+ * created by Apple Files.app "Compress" with data descriptors + ZIP64)
+ * ========================================================================= */
+
+static bool zip_is_safe_rel_path(const char *rel) {
+    if (!rel || rel[0] == '\0' || rel[0] == '/') return false;
+    if (strncmp(rel, "__MACOSX/", 9) == 0 || strcmp(rel, "__MACOSX") == 0) return false;
+    const char *p = rel;
+    while (*p) {
+        if (p[0] == '.' && p[1] == '.' && (p[2] == '/' || p[2] == '\0')) {
+            return false;
+        }
+        const char *slash = strchr(p, '/');
+        if (!slash) break;
+        p = slash + 1;
+    }
+    /* Skip AppleDouble resource fork files (._*) */
+    const char *base = strrchr(rel, '/');
+    const char *fname = base ? base + 1 : rel;
+    if ((fname[0] == '.' && fname[1] == '_') || strcmp(fname, ".DS_Store") == 0) {
+        return false;
+    }
+    return true;
+}
+
+int xiso_extract_zip(
+    const char *zip_path,
+    const char *dest_dir,
+    xiso_progress_cb progress_cb,
+    void *user_data
+) {
+    if (!zip_path || !dest_dir) return -1;
+
+    FILE *fp = fopen(zip_path, "rb");
+    if (!fp) {
+        g_last_posix_errno = errno;
+        return -2;
+    }
+
+    if (fseeko(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return -3;
+    }
+    off_t file_size_off = ftello(fp);
+    if (file_size_off < 22) {
+        fclose(fp);
+        return -4;
+    }
+    uint64_t file_size = (uint64_t)file_size_off;
+
+    /* 1. Locate End of Central Directory (EOCD: 0x06054b50) in last <= 65557 bytes */
+    uint64_t search_len = file_size < 65557ULL ? file_size : 65557ULL;
+    uint64_t search_start = file_size - search_len;
+    uint8_t *tail = (uint8_t *)malloc((size_t)search_len);
+    if (!tail) {
+        fclose(fp);
+        return -5;
+    }
+    if (fseeko(fp, (off_t)search_start, SEEK_SET) != 0 ||
+        fread(tail, 1, (size_t)search_len, fp) != (size_t)search_len) {
+        free(tail);
+        fclose(fp);
+        return -6;
+    }
+
+    int64_t eocd_rel = -1;
+    for (int64_t i = (int64_t)search_len - 22; i >= 0; i--) {
+        if (tail[i] == 0x50 && tail[i + 1] == 0x4B && tail[i + 2] == 0x05 && tail[i + 3] == 0x06) {
+            uint16_t comment_len = read_le16(tail + i + 20);
+            if ((uint64_t)(i + 22 + comment_len) == search_len) {
+                eocd_rel = i;
+                break;
+            }
+        }
+    }
+    if (eocd_rel < 0) {
+        free(tail);
+        fclose(fp);
+        return -7; /* Not a valid ZIP file */
+    }
+
+    uint64_t eocd_pos = search_start + (uint64_t)eocd_rel;
+    uint64_t total_entries = read_le16(tail + eocd_rel + 10);
+    uint64_t cd_size = read_le32(tail + eocd_rel + 12);
+    uint64_t cd_offset = read_le32(tail + eocd_rel + 16);
+    free(tail);
+
+    /* 2. Check for ZIP64 EOCD Locator (20 bytes right before EOCD: 0x07064b50) */
+    if (eocd_pos >= 20) {
+        uint8_t loc[20];
+        if (fseeko(fp, (off_t)(eocd_pos - 20), SEEK_SET) == 0 && fread(loc, 1, 20, fp) == 20) {
+            if (read_le32(loc) == 0x07064b50U) {
+                uint64_t z64_eocd_offset = read_le64(loc + 8);
+                uint8_t z64[56];
+                if (z64_eocd_offset + 56 <= file_size &&
+                    fseeko(fp, (off_t)z64_eocd_offset, SEEK_SET) == 0 &&
+                    fread(z64, 1, 56, fp) == 56 &&
+                    read_le32(z64) == 0x06064b50U) {
+                    total_entries = read_le64(z64 + 32);
+                    cd_size = read_le64(z64 + 40);
+                    cd_offset = read_le64(z64 + 48);
+                }
+            }
+        }
+    }
+
+    if (cd_offset > file_size || cd_size > file_size - cd_offset || cd_size > 256ULL * 1024ULL * 1024ULL) {
+        fclose(fp);
+        return -8;
+    }
+
+    uint8_t *cd_buf = (uint8_t *)malloc((size_t)cd_size);
+    if (!cd_buf) {
+        fclose(fp);
+        return -9;
+    }
+    if (fseeko(fp, (off_t)cd_offset, SEEK_SET) != 0 ||
+        fread(cd_buf, 1, (size_t)cd_size, fp) != (size_t)cd_size) {
+        free(cd_buf);
+        fclose(fp);
+        return -10;
+    }
+
+    mkdir_recursive(dest_dir);
+
+    const size_t IO_CHUNK = 256 * 1024;
+    uint8_t *in_buf = (uint8_t *)malloc(IO_CHUNK);
+    uint8_t *out_buf = (uint8_t *)malloc(IO_CHUNK);
+    if (!in_buf || !out_buf) {
+        free(in_buf);
+        free(out_buf);
+        free(cd_buf);
+        fclose(fp);
+        return -11;
+    }
+
+    uint64_t pos = 0;
+    uint32_t entry_idx = 0;
+    uint32_t total_u32 = total_entries > 0xFFFFFFFFULL ? 0xFFFFFFFFU : (uint32_t)(total_entries ? total_entries : 1);
+    int rc = 0;
+
+    while (pos + 46 <= cd_size && entry_idx < total_entries) {
+        if (read_le32(cd_buf + pos) != 0x02014b50U) {
+            rc = -12;
+            break;
+        }
+        uint16_t method = read_le16(cd_buf + pos + 10);
+        uint64_t comp_size = read_le32(cd_buf + pos + 20);
+        uint64_t uncomp_size = read_le32(cd_buf + pos + 24);
+        uint16_t name_len = read_le16(cd_buf + pos + 28);
+        uint16_t extra_len = read_le16(cd_buf + pos + 30);
+        uint16_t comment_len = read_le16(cd_buf + pos + 32);
+        uint64_t local_hdr_offset = read_le32(cd_buf + pos + 42);
+
+        if (pos + 46 + name_len + extra_len + comment_len > cd_size) {
+            rc = -13;
+            break;
+        }
+
+        char rel_name[1024];
+        size_t copy_n = name_len < sizeof(rel_name) - 1 ? name_len : sizeof(rel_name) - 1;
+        memcpy(rel_name, cd_buf + pos + 46, copy_n);
+        rel_name[copy_n] = '\0';
+        for (size_t k = 0; k < copy_n; k++) {
+            if (rel_name[k] == '\\') rel_name[k] = '/';
+        }
+
+        /* Parse ZIP64 Extra Field (Header ID 0x0001) if any 32-bit field is 0xFFFFFFFF */
+        if (uncomp_size == 0xFFFFFFFFULL || comp_size == 0xFFFFFFFFULL || local_hdr_offset == 0xFFFFFFFFULL) {
+            const uint8_t *ex = cd_buf + pos + 46 + name_len;
+            uint16_t ex_pos = 0;
+            while (ex_pos + 4 <= extra_len) {
+                uint16_t hid = read_le16(ex + ex_pos);
+                uint16_t hsz = read_le16(ex + ex_pos + 2);
+                ex_pos += 4;
+                if (ex_pos + hsz > extra_len) break;
+                if (hid == 0x0001) {
+                    uint16_t zp = 0;
+                    if (uncomp_size == 0xFFFFFFFFULL && zp + 8 <= hsz) {
+                        uncomp_size = read_le64(ex + ex_pos + zp);
+                        zp += 8;
+                    }
+                    if (comp_size == 0xFFFFFFFFULL && zp + 8 <= hsz) {
+                        comp_size = read_le64(ex + ex_pos + zp);
+                        zp += 8;
+                    }
+                    if (local_hdr_offset == 0xFFFFFFFFULL && zp + 8 <= hsz) {
+                        local_hdr_offset = read_le64(ex + ex_pos + zp);
+                        zp += 8;
+                    }
+                    break;
+                }
+                ex_pos += hsz;
+            }
+        }
+
+        pos += 46 + name_len + extra_len + comment_len;
+        entry_idx++;
+
+        if (!zip_is_safe_rel_path(rel_name)) {
+            continue;
+        }
+
+        if (progress_cb) {
+            const char *base = strrchr(rel_name, '/');
+            const char *disp = (base && base[1] != '\0') ? base + 1 : rel_name;
+            progress_cb(disp, entry_idx, total_u32, user_data);
+        }
+
+        char full_out[2048];
+        snprintf(full_out, sizeof(full_out), "%s/%s", dest_dir, rel_name);
+
+        size_t flen = strlen(full_out);
+        if (flen > 0 && full_out[flen - 1] == '/') {
+            full_out[flen - 1] = '\0';
+            mkdir_recursive(full_out);
+            continue;
+        }
+
+        /* Ensure parent directory exists */
+        char *last_slash = strrchr(full_out, '/');
+        if (last_slash && last_slash > full_out) {
+            *last_slash = '\0';
+            mkdir_recursive(full_out);
+            *last_slash = '/';
+        }
+
+        /* Read Local File Header (30 bytes) to find exact compressed data start */
+        uint8_t lfh[30];
+        if (local_hdr_offset + 30 > file_size ||
+            fseeko(fp, (off_t)local_hdr_offset, SEEK_SET) != 0 ||
+            fread(lfh, 1, 30, fp) != 30 ||
+            read_le32(lfh) != 0x04034b50U) {
+            rc = -14;
+            break;
+        }
+        uint16_t lfh_name_len = read_le16(lfh + 26);
+        uint16_t lfh_extra_len = read_le16(lfh + 28);
+        uint64_t data_offset = local_hdr_offset + 30 + lfh_name_len + lfh_extra_len;
+        if (data_offset + comp_size > file_size) {
+            rc = -15;
+            break;
+        }
+
+        if (fseeko(fp, (off_t)data_offset, SEEK_SET) != 0) {
+            rc = -16;
+            break;
+        }
+
+        FILE *out_fp = fopen(full_out, "wb");
+        if (!out_fp) {
+            g_last_posix_errno = errno;
+            rc = -17;
+            break;
+        }
+
+        if (method == 0) {
+            /* STORED */
+            uint64_t rem = comp_size;
+            while (rem > 0) {
+                size_t to_read = rem < IO_CHUNK ? (size_t)rem : IO_CHUNK;
+                if (fread(in_buf, 1, to_read, fp) != to_read ||
+                    fwrite(in_buf, 1, to_read, out_fp) != to_read) {
+                    rc = -18;
+                    break;
+                }
+                rem -= to_read;
+            }
+        } else if (method == 8) {
+            /* DEFLATED (raw deflate stream, windowBits = -MAX_WBITS) */
+            z_stream zs;
+            memset(&zs, 0, sizeof(zs));
+            if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
+                fclose(out_fp);
+                rc = -19;
+                break;
+            }
+            uint64_t rem = comp_size;
+            int zret = Z_OK;
+            while (rem > 0 && zret != Z_STREAM_END) {
+                size_t to_read = rem < IO_CHUNK ? (size_t)rem : IO_CHUNK;
+                size_t got = fread(in_buf, 1, to_read, fp);
+                if (got == 0) {
+                    rc = -20;
+                    break;
+                }
+                rem -= got;
+                zs.next_in = in_buf;
+                zs.avail_in = (uInt)got;
+                do {
+                    zs.next_out = out_buf;
+                    zs.avail_out = (uInt)IO_CHUNK;
+                    zret = inflate(&zs, Z_NO_FLUSH);
+                    if (zret != Z_OK && zret != Z_STREAM_END && zret != Z_BUF_ERROR) {
+                        rc = -21;
+                        break;
+                    }
+                    size_t have = IO_CHUNK - zs.avail_out;
+                    if (have > 0 && fwrite(out_buf, 1, have, out_fp) != have) {
+                        rc = -22;
+                        break;
+                    }
+                } while (zs.avail_out == 0 && zret != Z_STREAM_END);
+                if (rc != 0) break;
+            }
+            inflateEnd(&zs);
+        } else {
+            rc = -23; /* Unsupported compression method */
+        }
+
+        fclose(out_fp);
+        if (rc != 0) break;
+    }
+
+    free(in_buf);
+    free(out_buf);
+    free(cd_buf);
+    fclose(fp);
+    return rc;
 }
 

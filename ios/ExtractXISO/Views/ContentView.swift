@@ -928,12 +928,14 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
 
     private enum ActivePickerRequest {
         case openISO(onPick: (URL) -> Void, onError: (String) -> Void)
+        case openZip(onPick: (URL) -> Void, onError: (String) -> Void)
         case openFolder(onPick: (URL) -> Void, onError: (String) -> Void)
         case exportFile(URL, onComplete: ((Bool) -> Void)?)
 
         var label: String {
             switch self {
             case .openISO: return "ISO"
+            case .openZip: return "ZIP"
             case .openFolder: return "FOLDER"
             case .exportFile: return "EXPORT"
             }
@@ -1037,18 +1039,60 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
         onPick: @escaping (URL) -> Void,
         onError: @escaping (String) -> Void
     ) {
-        // Minimal EdgyiOS ios_mod_manager.mm pattern: do NOT mutate allowsMultipleSelection (avoids iOS 26/27 picker freeze)
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder], asCopy: false)
+        // Use standard 1-arg UTType.folder initializer without mutating allowsMultipleSelection or overriding sheet delegate
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder])
         picker.delegate = self
-        picker.modalPresentationStyle = .fullScreen
-        picker.presentationController?.delegate = self
 
         self.activeRequest = .openFolder(onPick: onPick, onError: onError)
         self.activePicker = picker
 
-        XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting fullScreen (asCopy=false, types=[public.folder]) via \(String(describing: type(of: presenter)))")
+        XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting default sheet (types=[public.folder]) via \(String(describing: type(of: presenter)))")
         presenter.present(picker, animated: true) {
             XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presented successfully")
+        }
+    }
+
+    /// Single-file .ZIP folder import (asCopy: true) — works 100% on Feather, LiveContainer & iOS 26/27 where folder open-in-place fails
+    func presentOpenZipPicker(onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
+        DispatchQueue.main.async {
+            if let existing = self.activePicker, !existing.isBeingDismissed, existing.presentingViewController != nil {
+                XISOLogger.shared.logSync("UIKIT_PICKER_ZIP ignored: another document picker is already presented")
+                return
+            }
+            guard let presenter = self.topViewController() else {
+                XISOLogger.shared.logSync("UIKIT_PICKER_ZIP failed: no topViewController found")
+                onError("Unable to open Files picker (no active window).")
+                return
+            }
+
+            let types: [UTType] = [UTType.zip, UTType.archive, UTType.data]
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+            picker.delegate = self
+            picker.allowsMultipleSelection = false
+            picker.shouldShowFileExtensions = true
+            picker.modalPresentationStyle = .fullScreen
+            picker.presentationController?.delegate = self
+
+            self.activeRequest = .openZip(onPick: onPick, onError: onError)
+            self.activePicker = picker
+
+            XISOLogger.shared.logSync("UIKIT_PICKER_ZIP presenting fullScreen (asCopy=true) via \(String(describing: type(of: presenter)))")
+            presenter.present(picker, animated: true) {
+                XISOLogger.shared.logSync("UIKIT_PICKER_ZIP presented successfully")
+            }
+        }
+    }
+
+    /// Jumps straight to "On My iPhone -> Extract-XISO" inside Apple's native Files app
+    func openAppDocumentsInFilesApp() {
+        DispatchQueue.main.async {
+            guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+            let rawPath = docs.path
+            let encoded = rawPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? rawPath
+            if let filesURL = URL(string: "shareddocuments://\(encoded)") {
+                XISOLogger.shared.logSync("OPEN_IN_FILES url=\(filesURL.absoluteString)")
+                UIApplication.shared.open(filesURL, options: [:], completionHandler: nil)
+            }
         }
     }
 
@@ -1248,6 +1292,13 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
                     onPick(stabilized)
                 }
             }
+        case .openZip(let onPick, _):
+            if let first = urls.first {
+                let stabilized = self.stabilizeImportedZip(first)
+                DispatchQueue.main.async {
+                    onPick(stabilized)
+                }
+            }
         case .openFolder(let onPick, _):
             if let first = urls.first {
                 DispatchQueue.main.async {
@@ -1257,6 +1308,30 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
         case .exportFile(_, let onComplete):
             DispatchQueue.main.async {
                 onComplete?(true)
+            }
+        }
+    }
+
+    private func stabilizeImportedZip(_ url: URL) -> URL {
+        let fm = FileManager.default
+        let zipStaging = fm.temporaryDirectory.appendingPathComponent("ZipImport", isDirectory: true)
+        try? fm.createDirectory(at: zipStaging, withIntermediateDirectories: true)
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let dest = zipStaging.appendingPathComponent(url.lastPathComponent)
+        try? fm.removeItem(at: dest)
+        do {
+            try fm.moveItem(at: url, to: dest)
+            XISOLogger.shared.logSync("ZIP_IMPORT moved O(1) -> \(dest.path)")
+            return dest
+        } catch {
+            do {
+                try fm.copyItem(at: url, to: dest)
+                XISOLogger.shared.logSync("ZIP_IMPORT copied -> \(dest.path)")
+                return dest
+            } catch {
+                XISOLogger.shared.logSync("ZIP_IMPORT direct fallback err=\(error.localizedDescription)")
+                return url
             }
         }
     }
@@ -1344,6 +1419,7 @@ final class XISOViewModel: ObservableObject {
     @Published var lastUSBSavedURL: URL?
     @Published var lastUSBSavedIsISO: Bool = false
     @Published var usbStatusMessage: String = ""
+    @Published var localDocumentsFolders: [LocalDocumentsFolder] = []
 
     private var securityScopedURL: URL?
     private var hasSecurityScope: Bool = false
@@ -1998,6 +2074,167 @@ final class XISOViewModel: ObservableObject {
         }
     }
 
+    // MARK: - Local Documents Folder Browser & Streaming .ZIP Import (Zero Picker Dependency!)
+
+    struct LocalDocumentsFolder: Identifiable {
+        let id: String
+        let name: String
+        let url: URL
+        let subtitle: String
+        let isZipImport: Bool
+    }
+
+    func refreshLocalDocumentsFolders() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fm = FileManager.default
+            guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+            var found: [LocalDocumentsFolder] = []
+
+            let skipNames: Set<String> = ["Imports", "USB_Downloads", "USB_XISO", "USB_Imports", "__MACOSX"]
+            if let topItems = try? fm.contentsOfDirectory(
+                at: docs,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: []
+            ) {
+                for item in topItems {
+                    let name = item.lastPathComponent
+                    if name.hasPrefix(".") || skipNames.contains(name) { continue }
+                    let isDir = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                    if !isDir { continue }
+                    let childCount = (try? fm.contentsOfDirectory(atPath: item.path).filter { !$0.hasPrefix(".") }.count) ?? 0
+                    found.append(
+                        LocalDocumentsFolder(
+                            id: item.path,
+                            name: name,
+                            url: item,
+                            subtitle: "Extract-XISO/\(name) · \(childCount) items",
+                            isZipImport: false
+                        )
+                    )
+                }
+            }
+
+            let zipImportsDir = docs.appendingPathComponent("USB_Imports", isDirectory: true)
+            if let zipItems = try? fm.contentsOfDirectory(
+                at: zipImportsDir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: []
+            ) {
+                for item in zipItems {
+                    let name = item.lastPathComponent
+                    if name.hasPrefix(".") || name == "__MACOSX" { continue }
+                    let isDir = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                    if !isDir { continue }
+                    let childCount = (try? fm.contentsOfDirectory(atPath: item.path).filter { !$0.hasPrefix(".") }.count) ?? 0
+                    found.append(
+                        LocalDocumentsFolder(
+                            id: item.path,
+                            name: name,
+                            url: item,
+                            subtitle: "ZIP Import · \(childCount) items",
+                            isZipImport: true
+                        )
+                    )
+                }
+            }
+
+            found.sort { a, b in
+                let aIsContent = a.name.caseInsensitiveCompare("Content") == .orderedSame
+                let bIsContent = b.name.caseInsensitiveCompare("Content") == .orderedSame
+                if aIsContent != bIsContent { return aIsContent }
+                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            }
+
+            DispatchQueue.main.async {
+                self.localDocumentsFolders = found
+            }
+        }
+    }
+
+    func deleteLocalFolder(_ folder: LocalDocumentsFolder) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            try? FileManager.default.removeItem(at: folder.url)
+            XISOLogger.shared.log("LOCAL_FOLDER deleted path=\(folder.url.path)")
+            self.refreshLocalDocumentsFolders()
+        }
+    }
+
+    func closeXboxUSBExplorer() {
+        releaseUSBSecurityScope()
+        usbRootPath = nil
+        currentUSBPath = ""
+        usbItems = []
+        usbDriveLabel = ""
+        usbStatusMessage = ""
+        errorMessage = ""
+        refreshLocalDocumentsFolders()
+    }
+
+    func importZipFolder(from zipURL: URL, extractingLabel: String) {
+        guard !isUSBTaskBusy else { return }
+        isUSBTaskBusy = true
+        errorMessage = ""
+        usbStatusMessage = extractingLabel
+        usbTaskLabel = zipURL.lastPathComponent
+        usbTaskProcessed = 0
+        usbTaskTotal = 1
+
+        let fm = FileManager.default
+        let docsDir = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let importsRoot = docsDir.appendingPathComponent("USB_Imports", isDirectory: true)
+        try? fm.createDirectory(at: importsRoot, withIntermediateDirectories: true)
+
+        let rawStem = zipURL.deletingPathExtension().lastPathComponent
+        let cleanStem = Self.sanitizeFilename(rawStem)
+        let destURL = importsRoot.appendingPathComponent(cleanStem, isDirectory: true)
+        try? fm.removeItem(at: destURL)
+
+        activeProgressBridge = { [weak self] fname, proc, tot in
+            self?.usbTaskLabel = fname
+            self?.usbTaskProcessed = proc
+            self?.usbTaskTotal = tot
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            XISOLogger.shared.log("ZIP_EXTRACT start src=\(zipURL.path) dst=\(destURL.path)")
+            let rc = xiso_extract_zip(zipURL.path, destURL.path, cProgressCallback, nil)
+            XISOLogger.shared.log("ZIP_EXTRACT done rc=\(rc)")
+
+            // Clean up staged temp zip to save iPhone storage
+            if zipURL.path.contains("/ZipImport/") || zipURL.path.contains("/tmp/") {
+                try? fm.removeItem(at: zipURL)
+            }
+
+            // Smart unwrap: if ZIP extracted a single top-level directory (e.g. Content/), open it directly
+            var targetToOpen = destURL
+            if rc == 0,
+               let children = try? fm.contentsOfDirectory(
+                   at: destURL,
+                   includingPropertiesForKeys: [.isDirectoryKey],
+                   options: [.skipsHiddenFiles]
+               ) {
+                let realChildren = children.filter { $0.lastPathComponent != "__MACOSX" }
+                if realChildren.count == 1,
+                   let only = realChildren.first,
+                   ((try? only.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false) {
+                    targetToOpen = only
+                }
+            }
+
+            DispatchQueue.main.async {
+                activeProgressBridge = nil
+                self.isUSBTaskBusy = false
+                self.refreshLocalDocumentsFolders()
+                if rc == 0 {
+                    self.openXboxUSBRoot(at: targetToOpen)
+                } else {
+                    self.usbStatusMessage = ""
+                    self.errorMessage = "ZIP extraction failed (code \(rc)). Make sure the selected file is a valid .zip archive."
+                }
+            }
+        }
+    }
+
     private static func sanitizeFilename(_ input: String) -> String {
         let invalid = CharacterSet(charactersIn: "/:\\?%*|\"<>")
         let cleaned = input.components(separatedBy: invalid).joined(separator: " ")
@@ -2226,6 +2463,7 @@ struct DiagnosticLogView: View {
 
 struct XboxUSBSetupGuideSheet: View {
     let selectedLanguage: String
+    let onFinishAndImportZip: () -> Void
     let onFinishAndPickFolder: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -2238,6 +2476,10 @@ struct XboxUSBSetupGuideSheet: View {
 
     private var guide: USBGuideL10n {
         getUSBGuideStrings(for: selectedLanguage)
+    }
+
+    private var importL10n: USBImportL10n {
+        getUSBImportStrings(for: selectedLanguage)
     }
 
     var body: some View {
@@ -2489,6 +2731,36 @@ struct XboxUSBSetupGuideSheet: View {
                     .foregroundColor(.white.opacity(0.92))
                     .fixedSize(horizontal: false, vertical: true)
 
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "checkmark.shield.fill")
+                        .foregroundColor(.cyan)
+                    Text(importL10n.step4AltHint)
+                        .font(.caption)
+                        .foregroundColor(.cyan)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .background(Color.cyan.opacity(0.12))
+                .cornerRadius(10)
+
+                Button {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                        onFinishAndImportZip()
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: "doc.zipper")
+                        Text(importL10n.importZipButton)
+                            .fontWeight(.semibold)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(xboxGreen)
+                    .foregroundColor(.white)
+                    .cornerRadius(12)
+                }
+
                 Button {
                     dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
@@ -2501,8 +2773,8 @@ struct XboxUSBSetupGuideSheet: View {
                             .fontWeight(.semibold)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(xboxGreen)
+                    .padding(.vertical, 12)
+                    .background(Color.white.opacity(0.1))
                     .foregroundColor(.white)
                     .cornerRadius(12)
                 }
@@ -2524,6 +2796,7 @@ private enum ActiveModalSheet: String, Identifiable {
 }
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var vm = XISOViewModel()
     @AppStorage("extract_xiso_language") private var selectedLanguage: String = "system"
     @State private var activeTab: MainAppTab = .extract
@@ -2539,6 +2812,10 @@ struct ContentView: View {
 
     private var usbGuideL10n: USBGuideL10n {
         getUSBGuideStrings(for: selectedLanguage)
+    }
+
+    private var usbImportL10n: USBImportL10n {
+        getUSBImportStrings(for: selectedLanguage)
     }
 
     var body: some View {
@@ -2559,15 +2836,34 @@ struct ContentView: View {
             case .settings:
                 SettingsLanguageSheet(selectedLanguage: $selectedLanguage)
             case .usbGuide:
-                XboxUSBSetupGuideSheet(selectedLanguage: selectedLanguage) {
-                    triggerFolderPicker()
-                }
+                XboxUSBSetupGuideSheet(
+                    selectedLanguage: selectedLanguage,
+                    onFinishAndImportZip: {
+                        triggerZipPicker()
+                    },
+                    onFinishAndPickFolder: {
+                        triggerFolderPicker()
+                    }
+                )
+            }
+        }
+        .onAppear {
+            vm.refreshLocalDocumentsFolders()
+        }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase == .active {
+                vm.refreshLocalDocumentsFolders()
             }
         }
         .onOpenURL { incomingURL in
             XISOLogger.shared.logSync("ON_OPEN_URL url=\(incomingURL.absoluteString)")
-            activeTab = .extract
-            vm.loadISO(from: incomingURL, readingLabel: l10n.readingStatus)
+            if incomingURL.pathExtension.lowercased() == "zip" {
+                activeTab = .usbCreate
+                vm.importZipFolder(from: incomingURL, extractingLabel: usbImportL10n.extractingZipTitle)
+            } else {
+                activeTab = .extract
+                vm.loadISO(from: incomingURL, readingLabel: l10n.readingStatus)
+            }
         }
     }
 
@@ -2578,6 +2874,20 @@ struct ContentView: View {
             onPick: { pickedURL in
                 activeTab = .extract
                 vm.loadISO(from: pickedURL, readingLabel: reading)
+            },
+            onError: { msg in
+                vm.errorMessage = msg
+            }
+        )
+    }
+
+    private func triggerZipPicker() {
+        XISOLogger.shared.logSync("UI_ACTION tap Import .ZIP Folder (direct UIKit asCopy=true)")
+        let extracting = usbImportL10n.extractingZipTitle
+        NativeFilesPresenter.shared.presentOpenZipPicker(
+            onPick: { pickedURL in
+                activeTab = .usbCreate
+                vm.importZipFolder(from: pickedURL, extractingLabel: extracting)
             },
             onError: { msg in
                 vm.errorMessage = msg
@@ -2652,10 +2962,10 @@ struct ContentView: View {
                     if activeTab == .extract {
                         triggerIsoPicker()
                     } else {
-                        triggerFolderPicker()
+                        triggerZipPicker()
                     }
                 } label: {
-                    Image(systemName: activeTab == .extract ? "opticaldisc" : "externaldrive.fill")
+                    Image(systemName: activeTab == .extract ? "opticaldisc" : "doc.zipper")
                         .foregroundColor(.green)
                 }
             }
@@ -2696,58 +3006,216 @@ struct ContentView: View {
     @ViewBuilder
     private var usbExplorerTabContent: some View {
         if vm.usbRootPath == nil {
-            VStack(spacing: 20) {
-                Image(systemName: "externaldrive.fill.badge.plus")
-                    .font(.system(size: 62))
-                    .foregroundColor(.green)
-
-                Text(l10n.usbEmptyTitle)
-                    .font(.title2.bold())
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.center)
-
-                Text(l10n.usbEmptySubtitle)
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
-
-                Button {
-                    triggerFolderPicker()
-                } label: {
-                    HStack {
-                        Image(systemName: "externaldrive.fill")
-                        Text(l10n.selectUsbFolderButton)
-                            .fontWeight(.semibold)
+            ScrollView {
+                VStack(spacing: 16) {
+                    if vm.isUSBTaskBusy {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                ProgressView()
+                                    .tint(.green)
+                                Text(vm.usbStatusMessage.isEmpty ? usbImportL10n.extractingZipTitle : vm.usbStatusMessage)
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(.white)
+                                Spacer()
+                                Text("\(vm.usbTaskProcessed)/\(max(1, vm.usbTaskTotal))")
+                                    .font(.caption.monospaced())
+                                    .foregroundColor(.green)
+                            }
+                            Text(vm.usbTaskLabel)
+                                .font(.caption.monospaced())
+                                .foregroundColor(.gray)
+                                .lineLimit(1)
+                            ProgressView(value: Double(vm.usbTaskProcessed), total: Double(max(1, vm.usbTaskTotal)))
+                                .tint(.green)
+                        }
+                        .padding(14)
+                        .background(cardBg)
+                        .cornerRadius(14)
                     }
-                    .foregroundColor(.white)
-                    .padding(.vertical, 14)
-                    .padding(.horizontal, 24)
-                    .background(xboxGreen)
-                    .cornerRadius(12)
-                }
 
-                Button {
-                    activeModalSheet = .usbGuide
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "book.fill")
-                        Text(usbGuideL10n.guideButtonTitle)
-                            .fontWeight(.semibold)
+                    VStack(spacing: 10) {
+                        Image(systemName: "externaldrive.fill.badge.plus")
+                            .font(.system(size: 48))
+                            .foregroundColor(.green)
+
+                        Text(l10n.usbEmptyTitle)
+                            .font(.title3.bold())
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+
+                        Text(l10n.usbEmptySubtitle)
+                            .font(.caption)
+                            .foregroundColor(.gray)
+                            .multilineTextAlignment(.center)
                     }
-                    .font(.subheadline)
-                    .foregroundColor(.green)
-                    .padding(.vertical, 12)
-                    .padding(.horizontal, 20)
-                    .background(Color.green.opacity(0.14))
-                    .cornerRadius(12)
+                    .padding(.top, 8)
+
+                    // Primary 100%-reliable Action: Import .ZIP Folder (single-file asCopy: true)
+                    Button {
+                        triggerZipPicker()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.zipper")
+                            Text(usbImportL10n.importZipButton)
+                                .fontWeight(.semibold)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .foregroundColor(.white)
+                        .padding(.vertical, 14)
+                        .background(xboxGreen)
+                        .cornerRadius(12)
+                    }
+                    .disabled(vm.isUSBTaskBusy)
+
+                    // Secondary Actions Row: Direct USB Folder Picker + 4-Step USB Setup Guide
+                    HStack(spacing: 10) {
+                        Button {
+                            triggerFolderPicker()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "folder.fill")
+                                Text(usbImportL10n.directFolderButton)
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .foregroundColor(.white)
+                            .padding(.vertical, 12)
+                            .padding(.horizontal, 10)
+                            .background(cardBg)
+                            .cornerRadius(10)
+                        }
+                        .disabled(vm.isUSBTaskBusy)
+
+                        Button {
+                            activeModalSheet = .usbGuide
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "book.fill")
+                                Text(usbGuideL10n.guideButtonTitle)
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .foregroundColor(.green)
+                            .padding(.vertical, 12)
+                            .padding(.horizontal, 10)
+                            .background(Color.green.opacity(0.14))
+                            .cornerRadius(10)
+                        }
+                    }
+
+                    // Always-Visible Direct Local Folders Card ("On My iPhone -> Extract-XISO") — ZERO Picker Needed!
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Image(systemName: "iphone")
+                                .foregroundColor(.green)
+                            Text(usbImportL10n.localFoldersTitle)
+                                .font(.subheadline.bold())
+                                .foregroundColor(.white)
+                                .lineLimit(2)
+                            Spacer()
+                            Button {
+                                vm.refreshLocalDocumentsFolders()
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(.green)
+                                    .padding(6)
+                                    .background(Color.green.opacity(0.14))
+                                    .cornerRadius(8)
+                            }
+                        }
+
+                        if vm.localDocumentsFolders.isEmpty {
+                            Text(usbImportL10n.localFoldersEmptyHint)
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            VStack(spacing: 8) {
+                                ForEach(vm.localDocumentsFolders) { folder in
+                                    HStack(spacing: 10) {
+                                        Button {
+                                            vm.openXboxUSBRoot(at: folder.url)
+                                        } label: {
+                                            HStack(spacing: 10) {
+                                                Image(systemName: folder.isZipImport ? "archivebox.fill" : "folder.fill")
+                                                    .font(.title3)
+                                                    .foregroundColor(.green)
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(folder.name)
+                                                        .font(.subheadline.bold())
+                                                        .foregroundColor(.white)
+                                                        .lineLimit(1)
+                                                    Text(folder.subtitle)
+                                                        .font(.caption2.monospaced())
+                                                        .foregroundColor(.gray)
+                                                        .lineLimit(1)
+                                                }
+                                                Spacer()
+                                                Image(systemName: "chevron.right")
+                                                    .font(.caption.bold())
+                                                    .foregroundColor(.green)
+                                            }
+                                            .padding(.vertical, 10)
+                                            .padding(.horizontal, 12)
+                                            .background(Color.white.opacity(0.06))
+                                            .cornerRadius(10)
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        Button {
+                                            vm.deleteLocalFolder(folder)
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.caption)
+                                                .foregroundColor(.red.opacity(0.85))
+                                                .padding(10)
+                                                .background(Color.red.opacity(0.12))
+                                                .cornerRadius(8)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+
+                        Button {
+                            NativeFilesPresenter.shared.openAppDocumentsInFilesApp()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "folder.fill")
+                                Text(usbImportL10n.openInFilesButton)
+                                    .font(.caption.bold())
+                            }
+                            .frame(maxWidth: .infinity)
+                            .foregroundColor(.cyan)
+                            .padding(.vertical, 10)
+                            .background(Color.cyan.opacity(0.12))
+                            .cornerRadius(10)
+                        }
+                    }
+                    .padding(14)
+                    .background(cardBg)
+                    .cornerRadius(14)
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
                 // Connected Xbox USB Header
                 HStack(spacing: 10) {
+                    Button {
+                        vm.closeXboxUSBExplorer()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                            .foregroundColor(.gray)
+                    }
+                    .disabled(vm.isUSBTaskBusy)
+
                     Image(systemName: "externaldrive.fill")
                         .foregroundColor(.green)
                     VStack(alignment: .leading, spacing: 2) {
@@ -2768,7 +3236,7 @@ struct ContentView: View {
                             .foregroundColor(.green)
                     }
                     Button(l10n.changeFolderButton) {
-                        triggerFolderPicker()
+                        vm.closeXboxUSBExplorer()
                     }
                     .font(.caption.bold())
                     .foregroundColor(.green)

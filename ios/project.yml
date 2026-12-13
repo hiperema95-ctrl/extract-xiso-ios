@@ -33,9 +33,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.xboxdev.extractxiso
         PRODUCT_NAME: ExtractXISO
         MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "7"
+        CURRENT_PROJECT_VERSION: "8"
         SWIFT_OBJC_BRIDGING_HEADER: ExtractXISO/ExtractXISO-Bridging-Header.h
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: ExtractXISO/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTS_MACCATALYST: NO
+    dependencies:
+      - sdk: libz.tbd
