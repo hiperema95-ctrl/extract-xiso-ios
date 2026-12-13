@@ -921,45 +921,144 @@ struct USBDirectoryItem: Identifiable, Hashable {
     }
 }
 
-// MARK: - Native UIKit Exporter & Share Presenter (Zero Stacked SwiftUI Sheets, Full-Screen Feather/iOS 26)
+// MARK: - Native UIKit Document Picker, Exporter & Share Presenter (Direct UIKit Presentation for Feather, iOS 15-27 & LiveContainer)
 
-final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate {
+final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
     static let shared = NativeFilesPresenter()
-    private var activeExportURL: URL?
+
+    private enum ActivePickerRequest {
+        case openISO(onPick: (URL) -> Void, onError: (String) -> Void)
+        case openFolder(onPick: (URL) -> Void, onError: (String) -> Void)
+        case exportFile(URL)
+
+        var label: String {
+            switch self {
+            case .openISO: return "ISO"
+            case .openFolder: return "FOLDER"
+            case .exportFile: return "EXPORT"
+            }
+        }
+    }
+
+    private var activeRequest: ActivePickerRequest?
+    private weak var activePicker: UIDocumentPickerViewController?
 
     private func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes
+        let windowScenes = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
-            .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
-        let root = scenes.first?.windows.first(where: { $0.isKeyWindow })?.rootViewController
-            ?? scenes.first?.windows.first?.rootViewController
+        let prioritizedScenes = windowScenes.sorted { a, b in
+            func rank(_ state: UIScene.ActivationState) -> Int {
+                switch state {
+                case .foregroundActive: return 0
+                case .foregroundInactive: return 1
+                default: return 2
+                }
+            }
+            return rank(a.activationState) < rank(b.activationState)
+        }
+
+        var root: UIViewController?
+        var winInfo = "none"
+        for scene in prioritizedScenes {
+            let candidates = scene.windows.filter { !$0.isHidden && $0.rootViewController != nil }
+            if let keyWin = candidates.first(where: { $0.isKeyWindow }) ?? candidates.first {
+                root = keyWin.rootViewController
+                winInfo = "\(Int(keyWin.bounds.width))x\(Int(keyWin.bounds.height)) key=\(keyWin.isKeyWindow) state=\(scene.activationState.rawValue)"
+                break
+            }
+        }
+
         var top = root
-        while let presented = top?.presentedViewController {
+        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
             top = presented
         }
+        XISOLogger.shared.logSync("UIKIT_TOP_VC top=\(top.map { String(describing: type(of: $0)) } ?? "nil") win=\(winInfo) scenes=\(windowScenes.count)")
         return top
+    }
+
+    func presentOpenIsoPicker(onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
+        DispatchQueue.main.async {
+            if let existing = self.activePicker, !existing.isBeingDismissed, existing.presentingViewController != nil {
+                XISOLogger.shared.logSync("UIKIT_PICKER_ISO ignored: another document picker is already presented")
+                return
+            }
+            guard let presenter = self.topViewController() else {
+                XISOLogger.shared.logSync("UIKIT_PICKER_ISO failed: no topViewController found")
+                onError("Unable to open Files picker (no active window).")
+                return
+            }
+
+            let picker = UIDocumentPickerViewController(
+                forOpeningContentTypes: [UTType.item, UTType.data, UTType.diskImage],
+                asCopy: false
+            )
+            picker.allowsMultipleSelection = false
+            picker.shouldShowFileExtensions = true
+            picker.delegate = self
+            picker.presentationController?.delegate = self
+
+            self.activeRequest = .openISO(onPick: onPick, onError: onError)
+            self.activePicker = picker
+
+            XISOLogger.shared.logSync("UIKIT_PICKER_ISO presenting via \(String(describing: type(of: presenter)))")
+            presenter.present(picker, animated: true) {
+                XISOLogger.shared.logSync("UIKIT_PICKER_ISO presented successfully")
+            }
+        }
+    }
+
+    func presentOpenFolderPicker(onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
+        DispatchQueue.main.async {
+            if let existing = self.activePicker, !existing.isBeingDismissed, existing.presentingViewController != nil {
+                XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER ignored: another document picker is already presented")
+                return
+            }
+            guard let presenter = self.topViewController() else {
+                XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER failed: no topViewController found")
+                onError("Unable to open folder picker (no active window).")
+                return
+            }
+
+            // Official Apple 1-argument folder picker initializer (opens folder / USB volume in place)
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder])
+            picker.allowsMultipleSelection = false
+            picker.shouldShowFileExtensions = true
+            picker.delegate = self
+            picker.presentationController?.delegate = self
+
+            self.activeRequest = .openFolder(onPick: onPick, onError: onError)
+            self.activePicker = picker
+
+            XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting via \(String(describing: type(of: presenter)))")
+            presenter.present(picker, animated: true) {
+                XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presented successfully")
+            }
+        }
     }
 
     func presentExport(url: URL) {
         DispatchQueue.main.async {
-            XISOLogger.shared.log("EXPORT_PICKER presenting for: \(url.path)")
+            XISOLogger.shared.logSync("EXPORT_PICKER presenting for: \(url.path)")
             guard let presenter = self.topViewController() else {
-                XISOLogger.shared.log("EXPORT_PICKER failed: no topViewController found")
+                XISOLogger.shared.logSync("EXPORT_PICKER failed: no topViewController found")
                 return
             }
-            self.activeExportURL = url
             let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
             picker.delegate = self
-            picker.modalPresentationStyle = .formSheet
-            presenter.present(picker, animated: true)
+            picker.presentationController?.delegate = self
+            self.activeRequest = .exportFile(url)
+            self.activePicker = picker
+            presenter.present(picker, animated: true) {
+                XISOLogger.shared.logSync("EXPORT_PICKER presented successfully")
+            }
         }
     }
 
     func presentShare(url: URL) {
         DispatchQueue.main.async {
-            XISOLogger.shared.log("SHARE_SHEET presenting for: \(url.path)")
+            XISOLogger.shared.logSync("SHARE_SHEET presenting for: \(url.path)")
             guard let presenter = self.topViewController() else {
-                XISOLogger.shared.log("SHARE_SHEET failed: no topViewController found")
+                XISOLogger.shared.logSync("SHARE_SHEET failed: no topViewController found")
                 return
             }
             let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
@@ -971,14 +1070,53 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate {
         }
     }
 
+    private func handlePickedURLs(_ urls: [URL], source: String) {
+        let req = self.activeRequest
+        let tag = req?.label ?? "NONE"
+        XISOLogger.shared.logSync("UIKIT_PICKER[\(tag)] \(source) count=\(urls.count) urls=\(urls.map { $0.absoluteString })")
+        self.activeRequest = nil
+        self.activePicker = nil
+
+        guard let request = req else { return }
+        switch request {
+        case .openISO(let onPick, _):
+            if let first = urls.first {
+                DispatchQueue.main.async {
+                    onPick(first)
+                }
+            }
+        case .openFolder(let onPick, _):
+            if let first = urls.first {
+                DispatchQueue.main.async {
+                    onPick(first)
+                }
+            }
+        case .exportFile:
+            break
+        }
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        XISOLogger.shared.log("EXPORT_PICKER completed -> \(urls.map { $0.path }.joined(separator: ", "))")
-        activeExportURL = nil
+        handlePickedURLs(urls, source: "didPickDocumentsAt")
+    }
+
+    // Legacy delegate fallback for LiveContainer Legacy File Picker hooks
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentAt url: URL) {
+        handlePickedURLs([url], source: "didPickDocumentAt")
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        XISOLogger.shared.log("EXPORT_PICKER cancelled by user")
-        activeExportURL = nil
+        let tag = activeRequest?.label ?? "NONE"
+        XISOLogger.shared.logSync("UIKIT_PICKER[\(tag)] cancelled by user")
+        activeRequest = nil
+        activePicker = nil
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        let tag = activeRequest?.label ?? "NONE"
+        XISOLogger.shared.logSync("UIKIT_PICKER[\(tag)] presentationControllerDidDismiss")
+        activeRequest = nil
+        activePicker = nil
     }
 }
 
@@ -1911,14 +2049,12 @@ struct DiagnosticLogView: View {
     }
 }
 
-// MARK: - Main ContentView (Modern SwiftUI .fileImporter + Full-Screen NavigationStack for Feather & LiveContainer)
+// MARK: - Main ContentView (Direct Native UIKit Pickers + Full-Screen NavigationStack for Feather & LiveContainer)
 
 struct ContentView: View {
     @StateObject private var vm = XISOViewModel()
     @AppStorage("extract_xiso_language") private var selectedLanguage: String = "system"
     @State private var activeTab: MainAppTab = .extract
-    @State private var showIsoImporter = false
-    @State private var showFolderImporter = false
     @State private var showSettingsSheet = false
 
     private let xboxGreen = Color(red: 0.063, green: 0.486, blue: 0.063)
@@ -1942,28 +2078,6 @@ struct ContentView: View {
                 .navigationViewStyle(.stack)
             }
         }
-        // Modern iOS 14-26 Native SwiftUI File Importer for XISO Images (Full-Screen on Feather, Zero Loop on LiveContainer)
-        .background(
-            Color.clear
-                .fileImporter(
-                    isPresented: $showIsoImporter,
-                    allowedContentTypes: [.item, .data, .diskImage],
-                    allowsMultipleSelection: false
-                ) { result in
-                    handleIsoImportResult(result)
-                }
-        )
-        // Separate Modern SwiftUI File Importer for Xbox 360 USB / Folders (Dedicated Node with Constant [.folder])
-        .background(
-            Color.clear
-                .fileImporter(
-                    isPresented: $showFolderImporter,
-                    allowedContentTypes: [.folder],
-                    allowsMultipleSelection: false
-                ) { result in
-                    handleFolderImportResult(result)
-                }
-        )
         .sheet(isPresented: $showSettingsSheet) {
             SettingsLanguageSheet(selectedLanguage: $selectedLanguage)
         }
@@ -1975,45 +2089,30 @@ struct ContentView: View {
     }
 
     private func triggerIsoPicker() {
-        XISOLogger.shared.logSync("UI_ACTION tap Open XISO (.fileImporter [.item, .data, .diskImage])")
-        showIsoImporter = true
+        XISOLogger.shared.logSync("UI_ACTION tap Open XISO (direct UIKit UIDocumentPickerViewController)")
+        let reading = l10n.readingStatus
+        NativeFilesPresenter.shared.presentOpenIsoPicker(
+            onPick: { pickedURL in
+                activeTab = .extract
+                vm.loadISO(from: pickedURL, readingLabel: reading)
+            },
+            onError: { msg in
+                vm.errorMessage = msg
+            }
+        )
     }
 
     private func triggerFolderPicker() {
-        XISOLogger.shared.logSync("UI_ACTION tap Select Xbox USB / Folder (.fileImporter [.folder])")
-        showFolderImporter = true
-    }
-
-    private func handleIsoImportResult(_ result: Result<[URL], Error>) {
-        switch result {
-        case .success(let urls):
-            XISOLogger.shared.logSync("FILE_IMPORTER_ISO success count=\(urls.count) urls=\(urls.map { $0.absoluteString })")
-            guard let first = urls.first else { return }
-            activeTab = .extract
-            vm.loadISO(from: first, readingLabel: l10n.readingStatus)
-        case .failure(let error):
-            let nsErr = error as NSError
-            XISOLogger.shared.logSync("FILE_IMPORTER_ISO failure domain=\(nsErr.domain) code=\(nsErr.code) desc=\(nsErr.localizedDescription)")
-            if nsErr.code != NSUserCancelledError {
-                vm.errorMessage = "File picker error: \(nsErr.localizedDescription)"
+        XISOLogger.shared.logSync("UI_ACTION tap Select Xbox USB / Folder (direct UIKit UIDocumentPickerViewController [.folder])")
+        NativeFilesPresenter.shared.presentOpenFolderPicker(
+            onPick: { pickedURL in
+                activeTab = .usbCreate
+                vm.openXboxUSBRoot(at: pickedURL)
+            },
+            onError: { msg in
+                vm.errorMessage = msg
             }
-        }
-    }
-
-    private func handleFolderImportResult(_ result: Result<[URL], Error>) {
-        switch result {
-        case .success(let urls):
-            XISOLogger.shared.logSync("FILE_IMPORTER_FOLDER success count=\(urls.count) urls=\(urls.map { $0.absoluteString })")
-            guard let first = urls.first else { return }
-            activeTab = .usbCreate
-            vm.openXboxUSBRoot(at: first)
-        case .failure(let error):
-            let nsErr = error as NSError
-            XISOLogger.shared.logSync("FILE_IMPORTER_FOLDER failure domain=\(nsErr.domain) code=\(nsErr.code) desc=\(nsErr.localizedDescription)")
-            if nsErr.code != NSUserCancelledError {
-                vm.errorMessage = "Folder picker error: \(nsErr.localizedDescription)"
-            }
-        }
+        )
     }
 
     private var mainScaffold: some View {
