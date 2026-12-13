@@ -3,14 +3,24 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <ctype.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <time.h>
 
 #define XDVDFS_SECTOR_SIZE 2048ULL
 #define XDVDFS_VD_SECTOR 32ULL
 #define XDVDFS_VD_OFFSET (XDVDFS_VD_SECTOR * XDVDFS_SECTOR_SIZE)
 #define XDVDFS_MAGIC "MICROSOFT*XBOX*MEDIA"
 #define XDVDFS_ATTR_DIR 0x10
+#define XDVDFS_ATTR_NORMAL 0x80
+
+/* Xbox 360 SVOD (Games on Demand / Installed Disc) constants */
+#define SVOD_HASH_SIZE 4096ULL
+#define SVOD_BLOCKS_PER_L0 204ULL
+#define SVOD_L0_DATA_SIZE (SVOD_BLOCKS_PER_L0 * 4096ULL) /* 0xCC000 = 835,584 bytes */
+#define SVOD_SUBBLOCK_SIZE (SVOD_HASH_SIZE + SVOD_L0_DATA_SIZE) /* 0xCD000 = 839,680 bytes */
 
 /* All known Xbox & Xbox 360 game partition base offsets */
 static const uint64_t KNOWN_OFFSETS[] = {
@@ -33,8 +43,17 @@ static uint32_t read_le32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
+static uint16_t read_be16(const uint8_t *p) {
+    return ((uint16_t)p[0] << 8) | (uint16_t)p[1];
+}
+
 static uint32_t read_be32(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+static void write_le16(uint8_t *p, uint16_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)((v >> 8) & 0xFF);
 }
 
 static void write_le32(uint8_t *p, uint32_t v) {
@@ -42,6 +61,11 @@ static void write_le32(uint8_t *p, uint32_t v) {
     p[1] = (uint8_t)((v >> 8) & 0xFF);
     p[2] = (uint8_t)((v >> 16) & 0xFF);
     p[3] = (uint8_t)((v >> 24) & 0xFF);
+}
+
+static void write_le64(uint8_t *p, uint64_t v) {
+    write_le32(p, (uint32_t)(v & 0xFFFFFFFFULL));
+    write_le32(p + 4, (uint32_t)((v >> 32) & 0xFFFFFFFFULL));
 }
 
 static int verify_vd_sector(const uint8_t *sector) {
@@ -210,7 +234,7 @@ static void walk_dir_table(traverse_ctx_t *ctx, uint32_t dir_sector, uint32_t di
         uint32_t offset = stack[--sp];
         if (offset + 14 > dir_size) continue;
         uint32_t word_idx = offset / 4;
-        if ( visited[word_idx] ) continue;
+        if (visited[word_idx]) continue;
         visited[word_idx] = 1;
 
         uint16_t left_words = read_le16(table + offset);
@@ -476,4 +500,697 @@ int xiso_rewrite_optimized(
     fclose(out_fp);
     (void)patch_xbe;
     return 0;
+}
+
+/* ============================================================================
+ * XBOX 360 USB / GOD (SVOD) SCANNER & STREAMING CONVERTER TO XISO
+ * Supports Xbox 360 USB FAT32 (Content/0000000000000000/<TitleID>/00007000|00004000|00005000)
+ * ============================================================================ */
+
+static void decode_utf16be_to_utf8(const uint8_t *src, size_t max_chars, char *dst, size_t dst_size) {
+    size_t out = 0;
+    for (size_t i = 0; i < max_chars && out + 4 < dst_size; i++) {
+        uint16_t ch = read_be16(src + i * 2);
+        if (ch == 0) break;
+        if (ch < 0x80) {
+            if (ch >= 0x20) dst[out++] = (char)ch;
+        } else if (ch < 0x800) {
+            dst[out++] = (char)(0xC0 | (ch >> 6));
+            dst[out++] = (char)(0x80 | (ch & 0x3F));
+        } else {
+            dst[out++] = (char)(0xE0 | (ch >> 12));
+            dst[out++] = (char)(0x80 | ((ch >> 6) & 0x3F));
+            dst[out++] = (char)(0x80 | (ch & 0x3F));
+        }
+    }
+    /* Trim trailing whitespace */
+    while (out > 0 && (dst[out - 1] == ' ' || dst[out - 1] == '\t' || dst[out - 1] == '\r' || dst[out - 1] == '\n')) {
+        out--;
+    }
+    dst[out] = '\0';
+}
+
+static bool find_god_chunk_path(const char *data_dir, uint32_t index, char *out_path, size_t out_size) {
+    struct stat st;
+    snprintf(out_path, out_size, "%s/Data%04u", data_dir, index);
+    if (stat(out_path, &st) == 0 && S_ISREG(st.st_mode)) return true;
+    snprintf(out_path, out_size, "%s/data%04u", data_dir, index);
+    if (stat(out_path, &st) == 0 && S_ISREG(st.st_mode)) return true;
+    snprintf(out_path, out_size, "%s/DATA%04u", data_dir, index);
+    if (stat(out_path, &st) == 0 && S_ISREG(st.st_mode)) return true;
+    return false;
+}
+
+static bool parse_stfs_god_header(const char *header_path, xiso_god_entry_t *entry) {
+    FILE *fp = fopen(header_path, "rb");
+    if (!fp) return false;
+    uint8_t hdr[0x2000];
+    size_t r = fread(hdr, 1, sizeof(hdr), fp);
+    fclose(fp);
+
+    if (r < 0x500) return false;
+    if (memcmp(hdr, "LIVE", 4) != 0 && memcmp(hdr, "PIRS", 4) != 0 && memcmp(hdr, "CON ", 4) != 0) {
+        return false;
+    }
+
+    snprintf(entry->header_path, sizeof(entry->header_path), "%s", header_path);
+    entry->content_type = read_be32(hdr + 0x344);
+    uint32_t tid = read_be32(hdr + 0x360);
+    if (tid != 0) {
+        snprintf(entry->title_id, sizeof(entry->title_id), "%08X", tid);
+    }
+
+    /* SvodVolumeDescriptor starts at 0x379; flags byte is at +24 (0x391) */
+    uint8_t svod_flags = hdr[0x391];
+    entry->enhanced_gdf = (svod_flags & 0x40) != 0;
+
+    /* Display name UTF-16BE at 0x411; Title name UTF-16BE at 0x1691 */
+    char parsed_title[128] = {0};
+    decode_utf16be_to_utf8(hdr + 0x411, 64, parsed_title, sizeof(parsed_title));
+    if (parsed_title[0] == '\0' && r >= 0x1711) {
+        decode_utf16be_to_utf8(hdr + 0x1691, 64, parsed_title, sizeof(parsed_title));
+    }
+    if (parsed_title[0] != '\0') {
+        snprintf(entry->title_name, sizeof(entry->title_name), "%s", parsed_title);
+    }
+    return true;
+}
+
+static void scan_usb_god_recursive(
+    const char *dir_path,
+    xiso_god_entry_t *out_games,
+    uint32_t max_games,
+    uint32_t *out_count,
+    int depth
+) {
+    if (depth > 8 || *out_count >= max_games) return;
+
+    /* Check if this directory directly contains Data0000 */
+    char chunk0[1200];
+    if (find_god_chunk_path(dir_path, 0, chunk0, sizeof(chunk0))) {
+        xiso_god_entry_t *entry = &out_games[*out_count];
+        memset(entry, 0, sizeof(*entry));
+        snprintf(entry->data_dir_path, sizeof(entry->data_dir_path), "%s", dir_path);
+        snprintf(entry->title_id, sizeof(entry->title_id), "XBOX360");
+
+        /* Count chunks & total bytes */
+        uint32_t idx = 0;
+        uint64_t total_sz = 0;
+        char cpath[1200];
+        while (idx < 1000 && find_god_chunk_path(dir_path, idx, cpath, sizeof(cpath))) {
+            struct stat st;
+            if (stat(cpath, &st) == 0) {
+                total_sz += (uint64_t)st.st_size;
+            }
+            idx++;
+        }
+        entry->chunk_count = idx;
+        entry->total_size_bytes = total_sz;
+
+        /* Look for companion STFS header file (strip ".data" suffix if present) */
+        size_t dlen = strlen(dir_path);
+        if (dlen > 5 && strcasecmp(dir_path + dlen - 5, ".data") == 0) {
+            char hdr_candidate[1024];
+            size_t copy_len = dlen - 5;
+            if (copy_len >= sizeof(hdr_candidate)) copy_len = sizeof(hdr_candidate) - 1;
+            memcpy(hdr_candidate, dir_path, copy_len);
+            hdr_candidate[copy_len] = '\0';
+            parse_stfs_god_header(hdr_candidate, entry);
+        }
+
+        /* Fallback title from directory name if no STFS display name was parsed */
+        if (entry->title_name[0] == '\0') {
+            const char *base = strrchr(dir_path, '/');
+            base = base ? base + 1 : dir_path;
+            snprintf(entry->title_name, sizeof(entry->title_name), "%s", base);
+        }
+
+        (*out_count)++;
+        return; /* Don't descend inside a .data chunk directory */
+    }
+
+    DIR *dp = opendir(dir_path);
+    if (!dp) return;
+
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL && *out_count < max_games) {
+        if (de->d_name[0] == '.') continue;
+        if (strcmp(de->d_name, "__MACOSX") == 0) continue;
+
+        char child[1024];
+        snprintf(child, sizeof(child), "%s/%s", dir_path, de->d_name);
+        struct stat st;
+        if (stat(child, &st) == 0 && S_ISDIR(st.st_mode)) {
+            scan_usb_god_recursive(child, out_games, max_games, out_count, depth + 1);
+        }
+    }
+    closedir(dp);
+}
+
+int xiso_scan_usb_god_games(
+    const char *root_path,
+    xiso_god_entry_t *out_games,
+    uint32_t max_games,
+    uint32_t *out_count
+) {
+    if (!root_path || !out_games || !out_count) return -1;
+    *out_count = 0;
+
+    struct stat st;
+    if (stat(root_path, &st) != 0) return -2;
+
+    if (S_ISREG(st.st_mode)) {
+        /* User picked an STFS header file directly — check sibling "<file>.data" */
+        char sibling_data[1024];
+        snprintf(sibling_data, sizeof(sibling_data), "%s.data", root_path);
+        if (stat(sibling_data, &st) == 0 && S_ISDIR(st.st_mode)) {
+            scan_usb_god_recursive(sibling_data, out_games, max_games, out_count, 0);
+            return 0;
+        }
+        return -3;
+    }
+
+    scan_usb_god_recursive(root_path, out_games, max_games, out_count, 0);
+    return 0;
+}
+
+/* Probe stripped SVOD stream across Data0000..Data0003 to find MICROSOFT*XBOX*MEDIA offset */
+static bool probe_svod_vd_offset(const char *data_dir_path, uint32_t chunk_count, uint64_t *out_vd_pos) {
+    uint8_t *block_buf = (uint8_t *)malloc(SVOD_L0_DATA_SIZE);
+    if (!block_buf) return false;
+
+    uint64_t stream_pos = 0;
+    uint32_t max_probe_chunks = chunk_count < 3 ? chunk_count : 3; /* Up to ~500 MB stripped */
+
+    for (uint32_t c = 0; c < max_probe_chunks; c++) {
+        char cpath[1200];
+        if (!find_god_chunk_path(data_dir_path, c, cpath, sizeof(cpath))) break;
+        FILE *fp = fopen(cpath, "rb");
+        if (!fp) break;
+
+        /* Skip L1 Hash Table (0x1000) */
+        if (fseeko(fp, (off_t)SVOD_HASH_SIZE, SEEK_SET) != 0) {
+            fclose(fp);
+            break;
+        }
+
+        while (1) {
+            /* Skip L0 Hash Table (0x1000) */
+            if (fseeko(fp, (off_t)SVOD_HASH_SIZE, SEEK_CUR) != 0) break;
+            size_t r = fread(block_buf, 1, SVOD_L0_DATA_SIZE, fp);
+            if (r == 0) break;
+
+            /* Scan every 2048-byte sector in this L0 data block */
+            for (size_t off = 0; off + XDVDFS_SECTOR_SIZE <= r; off += XDVDFS_SECTOR_SIZE) {
+                if (block_buf[off] == 'M' && block_buf[off + 1] == 'I' && verify_vd_sector(block_buf + off)) {
+                    *out_vd_pos = stream_pos + off;
+                    fclose(fp);
+                    free(block_buf);
+                    return true;
+                }
+            }
+            stream_pos += r;
+            if (r < SVOD_L0_DATA_SIZE) break;
+        }
+        fclose(fp);
+    }
+
+    free(block_buf);
+    return false;
+}
+
+int xiso_convert_god_to_iso(
+    const char *data_dir_path,
+    const char *dest_iso_path,
+    xiso_progress_cb progress_cb,
+    void *user_data
+) {
+    if (!data_dir_path || !dest_iso_path) return -1;
+
+    /* Count sequential Data0000..DataNNNN files */
+    uint32_t chunk_count = 0;
+    char cpath[1200];
+    while (chunk_count < 1000 && find_god_chunk_path(data_dir_path, chunk_count, cpath, sizeof(cpath))) {
+        chunk_count++;
+    }
+    if (chunk_count == 0) return -2;
+
+    /* Determine exact XDVDFS Volume Descriptor position in stripped SVOD stream */
+    uint64_t vd_pos = 0;
+    uint64_t prepend_zeros = 0;
+    uint64_t skip_leading = 0;
+
+    if (probe_svod_vd_offset(data_dir_path, chunk_count, &vd_pos)) {
+        if (vd_pos < XDVDFS_VD_OFFSET) {
+            /* Enhanced GDF layout: prepend zeros so VD lands at exact Sector 32 (0x10000) */
+            prepend_zeros = XDVDFS_VD_OFFSET - vd_pos;
+            skip_leading = 0;
+        } else {
+            /* Standard or padded layout: trim leading bytes so VD lands at exact Sector 32 (0x10000) */
+            prepend_zeros = 0;
+            skip_leading = vd_pos - XDVDFS_VD_OFFSET;
+        }
+    }
+
+    FILE *out_fp = fopen(dest_iso_path, "wb");
+    if (!out_fp) return -3;
+
+    uint8_t *buf = (uint8_t *)malloc(SVOD_L0_DATA_SIZE);
+    if (!buf) {
+        fclose(out_fp);
+        return -4;
+    }
+
+    uint64_t total_written = 0;
+
+    /* Write leading sector padding if Enhanced GDF */
+    if (prepend_zeros > 0) {
+        memset(buf, 0, SVOD_L0_DATA_SIZE);
+        uint64_t rem = prepend_zeros;
+        while (rem > 0) {
+            size_t chunk = rem < SVOD_L0_DATA_SIZE ? (size_t)rem : (size_t)SVOD_L0_DATA_SIZE;
+            if (fwrite(buf, 1, chunk, out_fp) != chunk) {
+                free(buf);
+                fclose(out_fp);
+                return -5;
+            }
+            total_written += chunk;
+            rem -= chunk;
+        }
+    }
+
+    /* Stream all DataXXXX chunks, stripping L1 (0x1000) and L0 (0x1000 every 0xCD000) hash tables */
+    uint64_t remaining_skip = skip_leading;
+    for (uint32_t c = 0; c < chunk_count; c++) {
+        if (!find_god_chunk_path(data_dir_path, c, cpath, sizeof(cpath))) break;
+
+        char label[32];
+        snprintf(label, sizeof(label), "Data%04u", c);
+        if (progress_cb) {
+            progress_cb(label, c + 1, chunk_count, user_data);
+        }
+
+        FILE *in_fp = fopen(cpath, "rb");
+        if (!in_fp) {
+            free(buf);
+            fclose(out_fp);
+            return -6;
+        }
+
+        /* Skip Level-1 Hash Table (4096 bytes) */
+        if (fseeko(in_fp, (off_t)SVOD_HASH_SIZE, SEEK_SET) != 0) {
+            fclose(in_fp);
+            continue;
+        }
+
+        while (1) {
+            /* Skip Level-0 Hash Table (4096 bytes) */
+            if (fseeko(in_fp, (off_t)SVOD_HASH_SIZE, SEEK_CUR) != 0) break;
+            size_t r = fread(buf, 1, SVOD_L0_DATA_SIZE, in_fp);
+            if (r == 0) break;
+
+            size_t write_off = 0;
+            size_t write_len = r;
+            if (remaining_skip > 0) {
+                if (remaining_skip >= r) {
+                    remaining_skip -= r;
+                    if (r < SVOD_L0_DATA_SIZE) break;
+                    continue;
+                } else {
+                    write_off = (size_t)remaining_skip;
+                    write_len = r - write_off;
+                    remaining_skip = 0;
+                }
+            }
+
+            if (write_len > 0) {
+                if (fwrite(buf + write_off, 1, write_len, out_fp) != write_len) {
+                    fclose(in_fp);
+                    free(buf);
+                    fclose(out_fp);
+                    return -7;
+                }
+                total_written += write_len;
+            }
+
+            if (r < SVOD_L0_DATA_SIZE) break;
+        }
+        fclose(in_fp);
+    }
+
+    /* Pad final image to 2048-byte sector boundary */
+    uint64_t mod = total_written % XDVDFS_SECTOR_SIZE;
+    if (mod != 0) {
+        size_t pad = (size_t)(XDVDFS_SECTOR_SIZE - mod);
+        memset(buf, 0, pad);
+        fwrite(buf, 1, pad, out_fp);
+    }
+
+    free(buf);
+    fclose(out_fp);
+    return 0;
+}
+
+/* ============================================================================
+ * CREATE NEW XISO IMAGE FROM LOOSE FOLDER (-c mode in extract-xiso)
+ * Full AVL-balanced XDVDFS directory tree builder + streaming sector writer
+ * ============================================================================ */
+
+typedef struct build_node_s {
+    char name[256];
+    char full_disk_path[1024];
+    bool is_directory;
+    uint32_t size_bytes;
+    uint32_t start_sector;
+
+    /* For directories */
+    struct build_node_s **children;
+    uint32_t child_count;
+    uint32_t child_cap;
+    uint8_t *dir_table_buf;
+    uint32_t dir_table_size;
+
+    /* Binary tree pointers during serialization */
+    int32_t left_idx;
+    int32_t right_idx;
+    uint32_t record_offset;
+} build_node_t;
+
+static int cmp_xdvdfs_name(const char *a, const char *b) {
+    while (*a && *b) {
+        unsigned char ca = (unsigned char)toupper((unsigned char)*a);
+        unsigned char cb = (unsigned char)toupper((unsigned char)*b);
+        if (ca != cb) return (int)ca - (int)cb;
+        a++;
+        b++;
+    }
+    return (int)(unsigned char)toupper((unsigned char)*a) - (int)(unsigned char)toupper((unsigned char)*b);
+}
+
+static int cmp_build_node_ptr(const void *pa, const void *pb) {
+    const build_node_t *a = *(const build_node_t *const *)pa;
+    const build_node_t *b = *(const build_node_t *const *)pb;
+    return cmp_xdvdfs_name(a->name, b->name);
+}
+
+static build_node_t *create_build_node(const char *name, const char *disk_path, bool is_dir, uint32_t size_bytes) {
+    build_node_t *n = (build_node_t *)calloc(1, sizeof(build_node_t));
+    if (!n) return NULL;
+    snprintf(n->name, sizeof(n->name), "%s", name);
+    snprintf(n->full_disk_path, sizeof(n->full_disk_path), "%s", disk_path);
+    n->is_directory = is_dir;
+    n->size_bytes = size_bytes;
+    n->left_idx = -1;
+    n->right_idx = -1;
+    return n;
+}
+
+static void free_build_tree(build_node_t *node) {
+    if (!node) return;
+    for (uint32_t i = 0; i < node->child_count; i++) {
+        free_build_tree(node->children[i]);
+    }
+    free(node->children);
+    free(node->dir_table_buf);
+    free(node);
+}
+
+static void add_build_child(build_node_t *parent, build_node_t *child) {
+    if (parent->child_count >= parent->child_cap) {
+        uint32_t new_cap = parent->child_cap == 0 ? 16 : parent->child_cap * 2;
+        build_node_t **nc = (build_node_t **)realloc(parent->children, new_cap * sizeof(build_node_t *));
+        if (!nc) return;
+        parent->children = nc;
+        parent->child_cap = new_cap;
+    }
+    parent->children[parent->child_count++] = child;
+}
+
+static void scan_source_folder(build_node_t *dir_node, uint32_t *total_files, int depth) {
+    if (depth > 32) return;
+    DIR *dp = opendir(dir_node->full_disk_path);
+    if (!dp) return;
+
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        if (strcmp(de->d_name, "__MACOSX") == 0) continue;
+
+        char child_path[1024];
+        snprintf(child_path, sizeof(child_path), "%s/%s", dir_node->full_disk_path, de->d_name);
+        struct stat st;
+        if (stat(child_path, &st) != 0) continue;
+
+        if (S_ISDIR(st.st_mode)) {
+            build_node_t *sub = create_build_node(de->d_name, child_path, true, 0);
+            if (sub) {
+                add_build_child(dir_node, sub);
+                scan_source_folder(sub, total_files, depth + 1);
+            }
+        } else if (S_ISREG(st.st_mode)) {
+            if ((uint64_t)st.st_size <= 0xFFFFFFFFULL) {
+                build_node_t *fnode = create_build_node(de->d_name, child_path, false, (uint32_t)st.st_size);
+                if (fnode) {
+                    add_build_child(dir_node, fnode);
+                    (*total_files)++;
+                }
+            }
+        }
+    }
+    closedir(dp);
+}
+
+static int32_t build_balanced_bst(build_node_t **sorted, int32_t lo, int32_t hi, int32_t *preorder, uint32_t *pre_count) {
+    if (lo > hi) return -1;
+    int32_t mid = (lo + hi) / 2;
+    preorder[(*pre_count)++] = mid;
+    sorted[mid]->left_idx = build_balanced_bst(sorted, lo, mid - 1, preorder, pre_count);
+    sorted[mid]->right_idx = build_balanced_bst(sorted, mid + 1, hi, preorder, pre_count);
+    return mid;
+}
+
+static void layout_directory_table(build_node_t *dir_node, uint32_t *next_sector) {
+    if (dir_node->child_count == 0) {
+        dir_node->start_sector = 0;
+        dir_node->size_bytes = 0;
+        return;
+    }
+
+    qsort(dir_node->children, dir_node->child_count, sizeof(build_node_t *), cmp_build_node_ptr);
+
+    int32_t *preorder = (int32_t *)malloc(dir_node->child_count * sizeof(int32_t));
+    if (!preorder) return;
+    uint32_t pre_count = 0;
+    build_balanced_bst(dir_node->children, 0, (int32_t)dir_node->child_count - 1, preorder, &pre_count);
+
+    /* Calculate sector-aligned record offsets */
+    uint32_t cursor = 0;
+    for (uint32_t i = 0; i < pre_count; i++) {
+        build_node_t *c = dir_node->children[preorder[i]];
+        size_t nlen = strlen(c->name);
+        if (nlen > 255) nlen = 255;
+        uint32_t rec_len = (uint32_t)((14 + nlen + 3) & ~3U);
+        uint32_t rem_in_sector = (uint32_t)(XDVDFS_SECTOR_SIZE - (cursor % XDVDFS_SECTOR_SIZE));
+        if (rec_len > rem_in_sector) {
+            cursor += rem_in_sector;
+        }
+        c->record_offset = cursor;
+        cursor += rec_len;
+    }
+
+    uint32_t padded_size = (uint32_t)(((cursor + XDVDFS_SECTOR_SIZE - 1) / XDVDFS_SECTOR_SIZE) * XDVDFS_SECTOR_SIZE);
+    if (padded_size == 0) padded_size = (uint32_t)XDVDFS_SECTOR_SIZE;
+
+    dir_node->start_sector = *next_sector;
+    dir_node->size_bytes = padded_size;
+    dir_node->dir_table_size = padded_size;
+    *next_sector += padded_size / (uint32_t)XDVDFS_SECTOR_SIZE;
+
+    /* Recursively allocate child directories and files */
+    for (uint32_t i = 0; i < dir_node->child_count; i++) {
+        build_node_t *c = dir_node->children[i];
+        if (c->is_directory) {
+            layout_directory_table(c, next_sector);
+        } else {
+            if (c->size_bytes == 0) {
+                c->start_sector = 0;
+            } else {
+                c->start_sector = *next_sector;
+                uint32_t sectors = (uint32_t)(((uint64_t)c->size_bytes + XDVDFS_SECTOR_SIZE - 1) / XDVDFS_SECTOR_SIZE);
+                *next_sector += sectors;
+            }
+        }
+    }
+
+    /* Serialize the directory table now that all child sectors/sizes are assigned */
+    uint8_t *buf = (uint8_t *)malloc(padded_size);
+    if (buf) {
+        memset(buf, 0xFF, padded_size);
+        for (uint32_t i = 0; i < pre_count; i++) {
+            build_node_t *c = dir_node->children[preorder[i]];
+            uint32_t off = c->record_offset;
+            uint16_t left_w = (c->left_idx >= 0) ? (uint16_t)(dir_node->children[c->left_idx]->record_offset / 4) : 0;
+            uint16_t right_w = (c->right_idx >= 0) ? (uint16_t)(dir_node->children[c->right_idx]->record_offset / 4) : 0;
+            size_t nlen = strlen(c->name);
+            if (nlen > 255) nlen = 255;
+
+            write_le16(buf + off, left_w);
+            write_le16(buf + off + 2, right_w);
+            write_le32(buf + off + 4, c->start_sector);
+            write_le32(buf + off + 8, c->size_bytes);
+            buf[off + 12] = c->is_directory ? XDVDFS_ATTR_DIR : XDVDFS_ATTR_NORMAL;
+            buf[off + 13] = (uint8_t)nlen;
+            memcpy(buf + off + 14, c->name, nlen);
+        }
+        dir_node->dir_table_buf = buf;
+    }
+
+    free(preorder);
+}
+
+static int write_build_tree_data(
+    FILE *out_fp,
+    build_node_t *node,
+    bool patch_xbe,
+    uint8_t *io_buf,
+    size_t io_buf_size,
+    uint32_t *written_files,
+    uint32_t total_files,
+    xiso_progress_cb progress_cb,
+    void *user_data
+) {
+    if (node->is_directory && node->dir_table_buf && node->dir_table_size > 0) {
+        if (fseeko(out_fp, (off_t)((uint64_t)node->start_sector * XDVDFS_SECTOR_SIZE), SEEK_SET) != 0) return -1;
+        if (fwrite(node->dir_table_buf, 1, node->dir_table_size, out_fp) != node->dir_table_size) return -2;
+    }
+
+    for (uint32_t i = 0; i < node->child_count; i++) {
+        build_node_t *c = node->children[i];
+        if (c->is_directory) {
+            int res = write_build_tree_data(out_fp, c, patch_xbe, io_buf, io_buf_size, written_files, total_files, progress_cb, user_data);
+            if (res != 0) return res;
+        } else {
+            (*written_files)++;
+            if (progress_cb) {
+                progress_cb(c->name, *written_files, total_files, user_data);
+            }
+            if (c->size_bytes == 0) continue;
+
+            FILE *in_fp = fopen(c->full_disk_path, "rb");
+            if (!in_fp) return -3;
+            if (fseeko(out_fp, (off_t)((uint64_t)c->start_sector * XDVDFS_SECTOR_SIZE), SEEK_SET) != 0) {
+                fclose(in_fp);
+                return -4;
+            }
+
+            bool is_xbe = false;
+            size_t nlen = strlen(c->name);
+            if (patch_xbe && nlen >= 4 && strcasecmp(c->name + nlen - 4, ".xbe") == 0) {
+                is_xbe = true;
+            }
+
+            uint32_t remaining = c->size_bytes;
+            bool first = true;
+            while (remaining > 0) {
+                size_t chunk = remaining < io_buf_size ? remaining : io_buf_size;
+                size_t r = fread(io_buf, 1, chunk, in_fp);
+                if (r == 0) break;
+                if (first && is_xbe) {
+                    patch_xbe_header_if_needed(io_buf, r);
+                    first = false;
+                }
+                if (fwrite(io_buf, 1, r, out_fp) != r) {
+                    fclose(in_fp);
+                    return -5;
+                }
+                remaining -= (uint32_t)r;
+            }
+            fclose(in_fp);
+
+            /* Pad file to 2048-byte sector boundary */
+            uint32_t mod = c->size_bytes % (uint32_t)XDVDFS_SECTOR_SIZE;
+            if (mod != 0) {
+                size_t pad = (size_t)(XDVDFS_SECTOR_SIZE - mod);
+                memset(io_buf, 0, pad);
+                fwrite(io_buf, 1, pad, out_fp);
+            }
+        }
+    }
+    return 0;
+}
+
+int xiso_create_from_folder(
+    const char *src_dir,
+    const char *dest_iso_path,
+    bool patch_xbe,
+    xiso_progress_cb progress_cb,
+    void *user_data
+) {
+    if (!src_dir || !dest_iso_path) return -1;
+
+    build_node_t *root = create_build_node("/", src_dir, true, 0);
+    if (!root) return -2;
+
+    uint32_t total_files = 0;
+    scan_source_folder(root, &total_files, 0);
+    if (root->child_count == 0) {
+        free_build_tree(root);
+        return -3;
+    }
+
+    uint32_t next_sector = 33; /* Sectors 0..31 empty, Sector 32 = Volume Descriptor */
+    layout_directory_table(root, &next_sector);
+
+    FILE *out_fp = fopen(dest_iso_path, "wb");
+    if (!out_fp) {
+        free_build_tree(root);
+        return -4;
+    }
+
+    /* Write Sectors 0..31 (64 KB zero header) */
+    uint8_t zero_sector[XDVDFS_SECTOR_SIZE];
+    memset(zero_sector, 0, sizeof(zero_sector));
+    for (int s = 0; s < 32; s++) {
+        fwrite(zero_sector, 1, sizeof(zero_sector), out_fp);
+    }
+
+    /* Write Sector 32: XDVDFS Volume Descriptor */
+    uint8_t vd[XDVDFS_SECTOR_SIZE];
+    memset(vd, 0, sizeof(vd));
+    memcpy(vd, XDVDFS_MAGIC, 20);
+    write_le32(vd + 0x14, root->start_sector);
+    write_le32(vd + 0x18, root->size_bytes);
+    uint64_t filetime = ((uint64_t)time(NULL) + 11644473600ULL) * 10000000ULL;
+    write_le64(vd + 0x1C, filetime);
+    memcpy(vd + 0x7EC, XDVDFS_MAGIC, 20);
+    fwrite(vd, 1, sizeof(vd), out_fp);
+
+    /* Stream all directory tables & file payloads */
+    size_t io_buf_size = 1024 * 1024;
+    uint8_t *io_buf = (uint8_t *)malloc(io_buf_size);
+    if (!io_buf) {
+        fclose(out_fp);
+        free_build_tree(root);
+        return -5;
+    }
+
+    uint32_t written_files = 0;
+    int res = write_build_tree_data(out_fp, root, patch_xbe, io_buf, io_buf_size, &written_files, total_files, progress_cb, user_data);
+
+    /* Ensure final image extends to full allocated sector count */
+    if (res == 0) {
+        uint64_t target_size = (uint64_t)next_sector * XDVDFS_SECTOR_SIZE;
+        fseeko(out_fp, 0, SEEK_END);
+        off_t cur_end = ftello(out_fp);
+        if (cur_end >= 0 && (uint64_t)cur_end < target_size) {
+            fseeko(out_fp, (off_t)(target_size - 1), SEEK_SET);
+            uint8_t z = 0;
+            fwrite(&z, 1, 1, out_fp);
+        }
+    }
+
+    free(io_buf);
+    fclose(out_fp);
+    free_build_tree(root);
+    return res;
 }

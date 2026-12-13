@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Upload,
+  Usb,
   X,
 } from 'lucide-react';
 import {
@@ -32,6 +33,13 @@ import {
   XDVDFSEntry,
   XDVDFSVolume,
 } from './lib/xdvdfs';
+import {
+  buildIsoBlobFromGodPackage,
+  DetectedGodPackage,
+  detectGodPackagesFromFiles,
+  sanitizeIsoFilename,
+  streamGodPackageToWritable,
+} from './lib/god2iso';
 import { createZipFromEntries, triggerBlobDownload } from './lib/zipBuilder';
 import {
   detectSystemLanguage,
@@ -97,8 +105,9 @@ export default function App() {
   const [inspectedEntry, setInspectedEntry] = useState<XDVDFSEntry | null>(null);
   const [patchXbe, setPatchXbe] = useState<boolean>(true);
 
-  // Create Mode (-c) State
+  // Create Mode (-c) & Xbox USB (GOD/SVOD -> XISO) State
   const [createItems, setCreateItems] = useState<CreateFileEntry[]>([]);
+  const [detectedGodPackages, setDetectedGodPackages] = useState<DetectedGodPackage[]>([]);
   const [outputIsoName, setOutputIsoName] = useState<string>('game.xiso.iso');
   const [createPatchXbe, setCreatePatchXbe] = useState<boolean>(true);
 
@@ -446,10 +455,24 @@ export default function App() {
     }
   }
 
-  // Add files/folders to Create XISO (-c) mode
-  function addFilesToCreateList(fileList: FileList | File[]) {
-    const incoming: CreateFileEntry[] = [];
+  // Add files/folders to Create XISO (-c) mode OR auto-detect Xbox 360 USB GOD packages
+  async function addFilesToCreateList(fileList: FileList | File[]) {
     const arr = Array.from(fileList);
+    if (arr.length === 0) return;
+
+    // 1. Check if the selected folder/USB drive contains Xbox 360 GOD / Installed Disc packages
+    const godPackages = await detectGodPackagesFromFiles(arr);
+    if (godPackages.length > 0) {
+      setDetectedGodPackages(godPackages);
+      setCreateItems([]);
+      setErrorMessage(null);
+      setStatusBanner(null);
+      return;
+    }
+
+    // 2. Otherwise treat as loose game folder for -c XISO creation
+    setDetectedGodPackages([]);
+    const incoming: CreateFileEntry[] = [];
 
     for (const f of arr) {
       if (f.name.startsWith('.')) continue;
@@ -476,6 +499,120 @@ export default function App() {
         a.relativePath.localeCompare(b.relativePath)
       );
     });
+  }
+
+  // Convert an Xbox 360 USB GOD/SVOD package directly into a trimmed XISO (.iso)
+  async function handleExportGodPackageToIso(pkg: DetectedGodPackage) {
+    if (isBusy) return;
+    setErrorMessage(null);
+    setStatusBanner(null);
+    setIsBusy(true);
+
+    const fileName = sanitizeIsoFilename(pkg.titleName, pkg.titleId);
+
+    try {
+      const win = window as unknown as {
+        showSaveFilePicker?: (opts?: {
+          suggestedName?: string;
+          types?: Array<{ description: string; accept: Record<string, string[]> }>;
+        }) => Promise<{
+          createWritable: () => Promise<{
+            write: (data: Blob | Uint8Array) => Promise<void>;
+            close: () => Promise<void>;
+          }>;
+        }>;
+      };
+
+      if (typeof win.showSaveFilePicker === 'function') {
+        const handle = await win.showSaveFilePicker({
+          suggestedName: fileName,
+          types: [
+            {
+              description: 'Xbox ISO Image (.iso)',
+              accept: { 'application/octet-stream': ['.iso', '.xiso'] },
+            },
+          ],
+        });
+        const writable = await handle.createWritable();
+        const totalBytes = await streamGodPackageToWritable(pkg, writable, (p) => {
+          setProgress({
+            phase: 'rewriting',
+            currentFile: `${pkg.titleName} (${p.currentChunk})`,
+            processedFiles: p.processedChunks,
+            totalFiles: p.totalChunks,
+            processedBytes: p.processedBytes,
+            totalBytes: p.totalBytes,
+          });
+        });
+        setStatusBanner(
+          `${t.statusCreatedSuccess}: ${fileName} (${formatBytes(totalBytes)})`
+        );
+      } else {
+        const isoBlob = await buildIsoBlobFromGodPackage(pkg, (p) => {
+          setProgress({
+            phase: 'rewriting',
+            currentFile: `${pkg.titleName} (${p.currentChunk})`,
+            processedFiles: p.processedChunks,
+            totalFiles: p.totalChunks,
+            processedBytes: p.processedBytes,
+            totalBytes: p.totalBytes,
+          });
+        });
+        triggerBlobDownload(isoBlob, fileName);
+        setStatusBanner(
+          `${t.statusCreatedSuccess}: ${fileName} (${formatBytes(isoBlob.size)})`
+        );
+      }
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Error converting Xbox USB game to XISO.'
+        );
+      }
+    } finally {
+      setIsBusy(false);
+      setProgress(null);
+    }
+  }
+
+  // Open an Xbox 360 USB GOD/SVOD package directly in the XISO Browser (zero-copy)
+  async function handleInspectGodPackage(pkg: DetectedGodPackage) {
+    if (isBusy) return;
+    setErrorMessage(null);
+    setStatusBanner(null);
+    setIsBusy(true);
+
+    try {
+      const isoBlob = await buildIsoBlobFromGodPackage(pkg, (p) => {
+        setProgress({
+          phase: 'reading',
+          currentFile: `${pkg.titleName} (${p.currentChunk})`,
+          processedFiles: p.processedChunks,
+          totalFiles: p.totalChunks,
+          processedBytes: p.processedBytes,
+          totalBytes: p.totalBytes,
+        });
+      });
+      const virtualIsoFile = new File(
+        [isoBlob],
+        sanitizeIsoFilename(pkg.titleName, pkg.titleId),
+        { type: 'application/octet-stream' }
+      );
+      const parsed = await parseXISOFile(virtualIsoFile);
+      setVolume(parsed);
+      setCurrentPath('/');
+      setSearchQuery('');
+      setSelectedIds(new Set());
+      setInspectedEntry(null);
+      setMode('extract');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Error inspecting Xbox USB game.'
+      );
+    } finally {
+      setIsBusy(false);
+      setProgress(null);
+    }
   }
 
   // Build new XISO from local files (-c flag in extract-xiso)
@@ -574,9 +711,7 @@ export default function App() {
         ref={createFolderInputRef}
         type="file"
         multiple
-        // @ts-expect-error webkitdirectory is standard for folder selection
-        webkitdirectory=""
-        directory=""
+        {...({ webkitdirectory: '' } as Record<string, string>)}
         onChange={(e) => {
           if (e.target.files) addFilesToCreateList(e.target.files);
           e.target.value = '';
@@ -848,7 +983,7 @@ export default function App() {
                       <strong className="text-white">UIKit (UIDocumentPickerViewController):</strong> Zero-copy in-place file access and directory export compatible with iOS Files and LiveContainer.
                     </li>
                     <li>
-                      <strong className="text-white">C11 &amp; POSIX File I/O (XISOBridge):</strong> Native 64-bit binary XDVDFS filesystem parser, AVL directory tree walker, Redump XGD1/XGD2/XGD3 partition detector, and <span className="font-mono">.xbe</span> media patcher.
+                      <strong className="text-white">C11 &amp; POSIX File I/O (XISOBridge):</strong> Native 64-bit binary XDVDFS filesystem parser, AVL folder-to-XISO (<span className="font-mono">-c</span>) builder, Xbox 360 USB SVOD/GOD-to-XISO streaming converter, Redump XGD1/XGD2/XGD3 partition detector, and <span className="font-mono">.xbe</span> media patcher.
                     </li>
                     <li>
                       <strong className="text-white">XcodeGen &amp; GitHub Actions:</strong> Automated cloud build pipeline (<span className="font-mono">macos-14</span>, <span className="font-mono">xcodebuild</span>) for generating the unsigned <span className="font-mono">.ipa</span> package.
@@ -1474,13 +1609,13 @@ export default function App() {
           </>
         )}
 
-        {/* MODE 2: CREATE NEW XISO FROM FOLDER / FILES (-c) */}
+        {/* MODE 2: XBOX USB (GOD/SVOD) -> XISO & CREATE NEW XISO FROM FOLDER (-c) */}
         {mode === 'create' && (
           <section className="rounded-2xl bg-[#111827] border border-slate-800 p-5 sm:p-6 flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
               <div>
                 <h1 className="text-lg sm:text-xl font-bold text-white font-display">
-                  {t.createHeader}
+                  {t.createHeader} · Xbox USB → XISO
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
                   {t.createSubtitle}
@@ -1492,10 +1627,10 @@ export default function App() {
                   type="button"
                   onClick={() => createFolderInputRef.current?.click()}
                   disabled={isBusy}
-                  className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-medium flex items-center gap-2 cursor-pointer"
+                  className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#107C10] hover:bg-[#159615] text-white text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer"
                 >
-                  <FolderPlus className="w-4 h-4 text-emerald-400" />
-                  <span>{t.addFolderButton}</span>
+                  <Usb className="w-4 h-4" />
+                  <span>Xbox USB / {t.addFolderButton}</span>
                 </button>
                 <button
                   type="button"
@@ -1506,10 +1641,13 @@ export default function App() {
                   <Upload className="w-4 h-4 text-emerald-400" />
                   <span>{t.addFilesButton}</span>
                 </button>
-                {createItems.length > 0 && (
+                {(createItems.length > 0 || detectedGodPackages.length > 0) && (
                   <button
                     type="button"
-                    onClick={() => setCreateItems([])}
+                    onClick={() => {
+                      setCreateItems([]);
+                      setDetectedGodPackages([]);
+                    }}
                     disabled={isBusy}
                     className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-red-950/50 text-slate-400 hover:text-red-300 text-xs flex items-center gap-1.5 cursor-pointer"
                   >
@@ -1520,100 +1658,170 @@ export default function App() {
               </div>
             </div>
 
-            {/* Output ISO Configuration Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-              <div className="sm:col-span-6">
-                <label className="block text-xs text-slate-400 mb-1">
-                  {t.outputIsoNameLabel}
-                </label>
-                <input
-                  type="text"
-                  value={outputIsoName}
-                  onChange={(e) => setOutputIsoName(e.target.value)}
-                  placeholder="game.iso"
-                  className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#090D16] border border-slate-800 text-sm text-white font-mono focus:outline-none focus:border-[#22C55E]"
-                />
-              </div>
-
-              <div className="sm:col-span-3 pt-4 sm:pt-5">
-                <label className="min-h-[42px] px-3 py-2 rounded-xl bg-[#090D16] border border-slate-800 flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={createPatchXbe}
-                    onChange={(e) => setCreatePatchXbe(e.target.checked)}
-                    className="w-4 h-4 accent-[#107C10] rounded"
-                  />
-                  <span>{t.patchXbeLabel}</span>
-                </label>
-              </div>
-
-              <div className="sm:col-span-3 pt-2 sm:pt-5">
-                <button
-                  type="button"
-                  onClick={handleBuildNewXiso}
-                  disabled={createItems.length === 0 || isBusy}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#107C10] hover:bg-[#159615] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-40 cursor-pointer"
-                >
-                  <HardDrive className="w-4 h-4" />
-                  <span>{t.generateExportIsoButton}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* File Queue List */}
-            {createItems.length === 0 ? (
-              <div
-                onClick={() => createFolderInputRef.current?.click()}
-                className="min-h-[240px] rounded-xl border border-dashed border-slate-800 bg-[#090D16]/60 hover:border-slate-700 flex flex-col items-center justify-center p-6 text-center cursor-pointer"
-              >
-                <FolderPlus className="w-8 h-8 text-slate-500 mb-2" />
-                <p className="text-sm font-medium text-slate-300">
-                  {t.emptyCreateTitle}
-                </p>
-                <p className="text-xs text-slate-500 mt-1">
-                  {t.emptyCreateSubtitle}
-                </p>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-slate-800 overflow-hidden">
-                <div className="px-4 py-2.5 bg-[#090D16] border-b border-slate-800 flex items-center justify-between text-xs text-slate-400 font-mono tabular-nums">
-                  <span>
-                    {createItems.length} {t.includedFilesCount}
+            {/* Detected Xbox 360 USB GOD / Installed Disc Packages */}
+            {detectedGodPackages.length > 0 ? (
+              <div className="rounded-xl border border-emerald-900/50 bg-[#090D16]/70 overflow-hidden">
+                <div className="px-4 py-3 bg-emerald-950/30 border-b border-emerald-900/40 flex items-center justify-between gap-2 text-xs font-mono">
+                  <span className="text-emerald-300 font-semibold flex items-center gap-2">
+                    <Usb className="w-4 h-4 text-[#22C55E]" />
+                    <span>
+                      {detectedGodPackages.length} Xbox 360 USB (GOD / SVOD)
+                    </span>
                   </span>
-                  <span>
-                    {t.totalDataLabel}: {formatBytes(totalCreateBytes)}
+                  <span className="text-slate-400">
+                    Content / .data → Trimmed XISO (.iso)
                   </span>
                 </div>
-                <div className="divide-y divide-slate-800/60 max-h-[380px] overflow-y-auto">
-                  {createItems.map((item) => (
+                <div className="divide-y divide-slate-800/60">
+                  {detectedGodPackages.map((pkg) => (
                     <div
-                      key={item.id}
-                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-800/30"
+                      key={pkg.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/30 transition-colors"
                     >
-                      <span className="font-mono text-slate-200 truncate">
-                        {item.relativePath}
-                      </span>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-mono tabular-nums text-slate-400">
-                          {formatBytes(item.sizeBytes)}
-                        </span>
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[#107C10]/20 border border-[#22C55E]/30 flex items-center justify-center shrink-0">
+                          <Disc className="w-5 h-5 text-[#22C55E]" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-white truncate">
+                            {pkg.titleName}
+                          </div>
+                          <div className="text-xs font-mono text-emerald-400 mt-0.5">
+                            ID: {pkg.titleId} · {pkg.contentTypeLabel}
+                          </div>
+                          <div className="text-xs font-mono text-slate-400 mt-0.5 tabular-nums">
+                            {pkg.chunks.length} chunks (Data0000–Data
+                            {String(pkg.chunks.length - 1).padStart(4, '0')}) ·{' '}
+                            {formatBytes(pkg.totalBytes)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
-                          onClick={() =>
-                            setCreateItems((prev) =>
-                              prev.filter((x) => x.id !== item.id)
-                            )
-                          }
-                          className="text-slate-500 hover:text-red-400 p-1"
-                          aria-label={item.relativePath}
+                          onClick={() => handleInspectGodPackage(pkg)}
+                          disabled={isBusy}
+                          className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>{t.navExtract}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportGodPackageToIso(pkg)}
+                          disabled={isBusy}
+                          className="min-h-[38px] px-4 py-2 rounded-xl bg-[#107C10] hover:bg-[#159615] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{t.generateExportIsoButton}</span>
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
+            ) : (
+              <>
+                {/* Output ISO Configuration Row for Loose Folder (-c) */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                  <div className="sm:col-span-6">
+                    <label className="block text-xs text-slate-400 mb-1">
+                      {t.outputIsoNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={outputIsoName}
+                      onChange={(e) => setOutputIsoName(e.target.value)}
+                      placeholder="game.iso"
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#090D16] border border-slate-800 text-sm text-white font-mono focus:outline-none focus:border-[#22C55E]"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3 pt-4 sm:pt-5">
+                    <label className="min-h-[42px] px-3 py-2 rounded-xl bg-[#090D16] border border-slate-800 flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={createPatchXbe}
+                        onChange={(e) => setCreatePatchXbe(e.target.checked)}
+                        className="w-4 h-4 accent-[#107C10] rounded"
+                      />
+                      <span>{t.patchXbeLabel}</span>
+                    </label>
+                  </div>
+
+                  <div className="sm:col-span-3 pt-2 sm:pt-5">
+                    <button
+                      type="button"
+                      onClick={handleBuildNewXiso}
+                      disabled={createItems.length === 0 || isBusy}
+                      className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#107C10] hover:bg-[#159615] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-40 cursor-pointer"
+                    >
+                      <HardDrive className="w-4 h-4" />
+                      <span>{t.generateExportIsoButton}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* File Queue List */}
+                {createItems.length === 0 ? (
+                  <div
+                    onClick={() => createFolderInputRef.current?.click()}
+                    className="min-h-[240px] rounded-xl border border-dashed border-slate-800 bg-[#090D16]/60 hover:border-slate-700 flex flex-col items-center justify-center p-6 text-center cursor-pointer"
+                  >
+                    <Usb className="w-8 h-8 text-[#22C55E] mb-2.5" />
+                    <p className="text-sm font-medium text-slate-200">
+                      {t.emptyCreateTitle}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1 max-w-md">
+                      {t.emptyCreateSubtitle}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-500 mt-3">
+                      Xbox 360 USB (Content/0000000000000000/.../00007000 | 00004000) · Folder (-c)
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-800 overflow-hidden">
+                    <div className="px-4 py-2.5 bg-[#090D16] border-b border-slate-800 flex items-center justify-between text-xs text-slate-400 font-mono tabular-nums">
+                      <span>
+                        {createItems.length} {t.includedFilesCount}
+                      </span>
+                      <span>
+                        {t.totalDataLabel}: {formatBytes(totalCreateBytes)}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-800/60 max-h-[380px] overflow-y-auto">
+                      {createItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-800/30"
+                        >
+                          <span className="font-mono text-slate-200 truncate">
+                            {item.relativePath}
+                          </span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="font-mono tabular-nums text-slate-400">
+                              {formatBytes(item.sizeBytes)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCreateItems((prev) =>
+                                  prev.filter((x) => x.id !== item.id)
+                                )
+                              }
+                              className="text-slate-500 hover:text-red-400 p-1"
+                              aria-label={item.relativePath}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </section>
         )}

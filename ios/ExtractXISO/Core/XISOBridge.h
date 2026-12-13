@@ -29,6 +29,17 @@ typedef struct {
     char title_id[16];
 } xiso_volume_info_t;
 
+typedef struct {
+    char header_path[1024];
+    char data_dir_path[1024];
+    char title_name[128];
+    char title_id[16];
+    uint32_t content_type;
+    uint32_t chunk_count;
+    uint64_t total_size_bytes;
+    bool enhanced_gdf;
+} xiso_god_entry_t;
+
 typedef void (*xiso_progress_cb)(const char *current_file, uint32_t processed_files, uint32_t total_files, void *user_data);
 
 int xiso_inspect_image(
@@ -58,6 +69,31 @@ int xiso_extract_single_file(
 
 int xiso_rewrite_optimized(
     const char *source_iso_path,
+    const char *dest_iso_path,
+    bool patch_xbe,
+    xiso_progress_cb progress_cb,
+    void *user_data
+);
+
+/* Scan an Xbox 360 formatted USB drive / Content directory for GOD & Installed Disc packages */
+int xiso_scan_usb_god_games(
+    const char *root_path,
+    xiso_god_entry_t *out_games,
+    uint32_t max_games,
+    uint32_t *out_count
+);
+
+/* Convert an Xbox 360 GOD / Installed Disc (.data/Data0000...) container directly to trimmed XISO */
+int xiso_convert_god_to_iso(
+    const char *data_dir_path,
+    const char *dest_iso_path,
+    xiso_progress_cb progress_cb,
+    void *user_data
+);
+
+/* Create a new XISO image from any loose game folder on USB or iPhone (-c mode) */
+int xiso_create_from_folder(
+    const char *src_dir,
     const char *dest_iso_path,
     bool patch_xbe,
     xiso_progress_cb progress_cb,
