@@ -1032,10 +1032,18 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
         }
     }
 
-    private func presentSystemFolderPicker(from presenter: UIViewController, onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
-        // Exact EdgyiOS pattern: explicit init(forOpeningContentTypes: [UTType.folder], asCopy: false) + modalPresentationStyle = .fullScreen
-        // Calls ObjC selector initForOpeningContentTypes:asCopy: (matching both Feather full-screen and LiveContainer hooks)
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder], asCopy: false)
+    private func presentSystemFolderPicker(
+        from presenter: UIViewController,
+        volumeOnly: Bool = false,
+        onPick: @escaping (URL) -> Void,
+        onError: @escaping (String) -> Void
+    ) {
+        // Include UTType.volume (public.volume) & UTType.directory alongside UTType.folder so external USB drive roots ("NO NAME")
+        // are recognized as selectable targets by iOS FileProvider / userfsd in addition to normal subfolders.
+        let types: [UTType] = volumeOnly
+            ? [UTType.volume]
+            : [UTType.folder, UTType.volume, UTType.directory]
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
         picker.delegate = self
         picker.allowsMultipleSelection = false
         picker.shouldShowFileExtensions = true
@@ -1045,7 +1053,8 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
         self.activeRequest = .openFolder(onPick: onPick, onError: onError)
         self.activePicker = picker
 
-        XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting fullScreen (asCopy=false) via \(String(describing: type(of: presenter)))")
+        let typeNames = types.map { $0.identifier }.joined(separator: ",")
+        XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting fullScreen (asCopy=false, types=[\(typeNames)]) via \(String(describing: type(of: presenter)))")
         presenter.present(picker, animated: true) {
             XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presented successfully")
         }
@@ -1090,7 +1099,7 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
         }
     }
 
-    func presentOpenFolderPicker(onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
+    func presentOpenFolderPicker(volumeOnly: Bool = false, onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
         DispatchQueue.main.async {
             if let existing = self.activePicker, !existing.isBeingDismissed, existing.presentingViewController != nil {
                 XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER ignored: another document picker is already presented")
@@ -1099,6 +1108,11 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
             guard let presenter = self.topViewController() else {
                 XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER failed: no topViewController found")
                 onError("Unable to open folder picker (no active window).")
+                return
+            }
+
+            if volumeOnly {
+                self.presentSystemFolderPicker(from: presenter, volumeOnly: true, onPick: onPick, onError: onError)
                 return
             }
 
@@ -1111,7 +1125,7 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
                 )
                 alert.addAction(UIAlertAction(title: "iOS Files / USB Drive...", style: .default) { _ in
                     if let p = self.topViewController() {
-                        self.presentSystemFolderPicker(from: p, onPick: onPick, onError: onError)
+                        self.presentSystemFolderPicker(from: p, volumeOnly: false, onPick: onPick, onError: onError)
                     }
                 })
                 for folder in localFolders.prefix(6) {
@@ -1125,7 +1139,7 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
                 return
             }
 
-            self.presentSystemFolderPicker(from: presenter, onPick: onPick, onError: onError)
+            self.presentSystemFolderPicker(from: presenter, volumeOnly: false, onPick: onPick, onError: onError)
         }
     }
 
@@ -2221,9 +2235,10 @@ struct ContentView: View {
         )
     }
 
-    private func triggerFolderPicker() {
-        XISOLogger.shared.logSync("UI_ACTION tap Select Xbox USB / Folder (direct UIKit UIDocumentPickerViewController [.folder])")
+    private func triggerFolderPicker(volumeOnly: Bool = false) {
+        XISOLogger.shared.logSync("UI_ACTION tap Select Xbox USB / Folder (volumeOnly=\(volumeOnly))")
         NativeFilesPresenter.shared.presentOpenFolderPicker(
+            volumeOnly: volumeOnly,
             onPick: { pickedURL in
                 activeTab = .usbCreate
                 vm.openXboxUSBRoot(at: pickedURL)
@@ -2349,7 +2364,7 @@ struct ContentView: View {
                     .padding(.horizontal, 28)
 
                 Button {
-                    triggerFolderPicker()
+                    triggerFolderPicker(volumeOnly: false)
                 } label: {
                     HStack {
                         Image(systemName: "externaldrive.fill")
@@ -2361,6 +2376,22 @@ struct ContentView: View {
                     .padding(.horizontal, 24)
                     .background(xboxGreen)
                     .cornerRadius(12)
+                }
+
+                Button {
+                    triggerFolderPicker(volumeOnly: true)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "externaldrive.badge.checkmark")
+                        Text("USB Volume (public.volume)")
+                            .fontWeight(.medium)
+                    }
+                    .font(.caption)
+                    .foregroundColor(.green)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 18)
+                    .background(Color.green.opacity(0.14))
+                    .cornerRadius(10)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
