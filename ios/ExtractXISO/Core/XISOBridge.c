@@ -1531,17 +1531,31 @@ static int cmp_usb_item(const void *pa, const void *pb) {
     return strcasecmp(a->name, b->name);
 }
 
+static int g_last_posix_errno = 0;
+
+int xiso_get_last_errno(void) {
+    return g_last_posix_errno;
+}
+
 int xiso_list_usb_directory(
     const char *dir_path,
     xiso_usb_item_t *out_items,
     uint32_t max_items,
     uint32_t *out_count
 ) {
-    if (!dir_path || !out_items || !out_count) return -1;
+    if (!dir_path || !out_items || !out_count) {
+        g_last_posix_errno = EINVAL;
+        return -1;
+    }
     *out_count = 0;
+    g_last_posix_errno = 0;
 
+    errno = 0;
     DIR *dp = opendir(dir_path);
-    if (!dp) return -2;
+    if (!dp) {
+        g_last_posix_errno = errno;
+        return -2;
+    }
 
     bool saw_content = false;
     bool saw_xbox360 = false;
@@ -1562,17 +1576,34 @@ int xiso_list_usb_directory(
     closedir(dp);
 
     /* Explicit defensive probe for FAT32 hidden Content/ and Xbox360/ folders in case OS hid them */
-    const char *probes[2] = { saw_content ? NULL : "Content", saw_xbox360 ? NULL : "Xbox360" };
-    for (int p = 0; p < 2 && *out_count < max_items; p++) {
-        if (!probes[p]) continue;
-        char probe_path[1280];
-        snprintf(probe_path, sizeof(probe_path), "%s/%s", dir_path, probes[p]);
-        struct stat st;
-        if (stat(probe_path, &st) == 0 && S_ISDIR(st.st_mode)) {
-            xiso_usb_item_t *item = &out_items[*out_count];
-            populate_usb_item(dir_path, probes[p], item);
-            item->is_hidden = true;
-            (*out_count)++;
+    if (!saw_content && *out_count < max_items) {
+        const char *content_names[3] = { "Content", "CONTENT", "content" };
+        for (int i = 0; i < 3; i++) {
+            char probe_path[1280];
+            snprintf(probe_path, sizeof(probe_path), "%s/%s", dir_path, content_names[i]);
+            struct stat st;
+            if (stat(probe_path, &st) == 0 && S_ISDIR(st.st_mode)) {
+                xiso_usb_item_t *item = &out_items[*out_count];
+                populate_usb_item(dir_path, content_names[i], item);
+                item->is_hidden = true;
+                (*out_count)++;
+                break;
+            }
+        }
+    }
+    if (!saw_xbox360 && *out_count < max_items) {
+        const char *xb_names[2] = { "Xbox360", "XBOX360" };
+        for (int i = 0; i < 2; i++) {
+            char probe_path[1280];
+            snprintf(probe_path, sizeof(probe_path), "%s/%s", dir_path, xb_names[i]);
+            struct stat st;
+            if (stat(probe_path, &st) == 0 && S_ISDIR(st.st_mode)) {
+                xiso_usb_item_t *item = &out_items[*out_count];
+                populate_usb_item(dir_path, xb_names[i], item);
+                item->is_hidden = true;
+                (*out_count)++;
+                break;
+            }
         }
     }
 

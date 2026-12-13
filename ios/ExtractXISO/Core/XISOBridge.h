@@ -106,6 +106,9 @@ int xiso_list_usb_directory(
     uint32_t *out_count
 );
 
+/* Returns last POSIX errno recorded by xiso_list_usb_directory or file I/O calls */
+int xiso_get_last_errno(void);
+
 /* Stream-copy a single file or entire folder (e.g. DLC / Title Update / Save) from USB directly to iPhone */
 int xiso_copy_usb_item_to_local(
     const char *src_path,

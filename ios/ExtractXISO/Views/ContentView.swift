@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import Darwin
 
 // MARK: - Multi-Language Localization Engine (25+ Languages + System Auto-Detect)
 
@@ -920,114 +921,65 @@ struct USBDirectoryItem: Identifiable, Hashable {
     }
 }
 
-// MARK: - Document Pickers (LiveContainer & External USB Compatible, Anti-Loop Guard)
+// MARK: - Native UIKit Exporter & Share Presenter (Zero Stacked SwiftUI Sheets, Full-Screen Feather/iOS 26)
 
-struct DocumentPickerView: UIViewControllerRepresentable {
-    var onPick: (URL) -> Void
+final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate {
+    static let shared = NativeFilesPresenter()
+    private var activeExportURL: URL?
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick)
+    private func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
+        let root = scenes.first?.windows.first(where: { $0.isKeyWindow })?.rootViewController
+            ?? scenes.first?.windows.first?.rootViewController
+        var top = root
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        return top
     }
 
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker: UIDocumentPickerViewController
-        if #available(iOS 14.0, *) {
-            picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item, .data, .diskImage], asCopy: false)
-        } else {
-            picker = UIDocumentPickerViewController(documentTypes: ["public.item", "public.data", "public.disk-image"], in: .open)
-        }
-        picker.allowsMultipleSelection = false
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL) -> Void
-        private var didPick = false
-
-        init(onPick: @escaping (URL) -> Void) {
-            self.onPick = onPick
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard !didPick, let first = urls.first else { return }
-            didPick = true
-            onPick(first)
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentAt url: URL) {
-            guard !didPick else { return }
-            didPick = true
-            onPick(url)
-        }
-    }
-}
-
-struct FolderDocumentPickerView: UIViewControllerRepresentable {
-    var onPick: (URL) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick)
-    }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker: UIDocumentPickerViewController
-        if #available(iOS 14.0, *) {
-            picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
-        } else {
-            picker = UIDocumentPickerViewController(documentTypes: ["public.folder"], in: .open)
-        }
-        picker.allowsMultipleSelection = false
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL) -> Void
-        private var didPick = false
-
-        init(onPick: @escaping (URL) -> Void) {
-            self.onPick = onPick
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard !didPick, let first = urls.first else { return }
-            didPick = true
-            DispatchQueue.main.async {
-                self.onPick(first)
+    func presentExport(url: URL) {
+        DispatchQueue.main.async {
+            XISOLogger.shared.log("EXPORT_PICKER presenting for: \(url.path)")
+            guard let presenter = self.topViewController() else {
+                XISOLogger.shared.log("EXPORT_PICKER failed: no topViewController found")
+                return
             }
+            self.activeExportURL = url
+            let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+            picker.delegate = self
+            picker.modalPresentationStyle = .formSheet
+            presenter.present(picker, animated: true)
         }
+    }
 
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentAt url: URL) {
-            guard !didPick else { return }
-            didPick = true
-            DispatchQueue.main.async {
-                self.onPick(url)
+    func presentShare(url: URL) {
+        DispatchQueue.main.async {
+            XISOLogger.shared.log("SHARE_SHEET presenting for: \(url.path)")
+            guard let presenter = self.topViewController() else {
+                XISOLogger.shared.log("SHARE_SHEET failed: no topViewController found")
+                return
             }
+            let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let pop = vc.popoverPresentationController {
+                pop.sourceView = presenter.view
+                pop.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+            }
+            presenter.present(vc, animated: true)
         }
     }
-}
 
-struct DocumentExportPickerView: UIViewControllerRepresentable {
-    let urlToExport: URL
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        UIDocumentPickerViewController(forExporting: [urlToExport], asCopy: true)
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        XISOLogger.shared.log("EXPORT_PICKER completed -> \(urls.map { $0.path }.joined(separator: ", "))")
+        activeExportURL = nil
     }
 
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-}
-
-struct ActivityView: UIViewControllerRepresentable {
-    let activityItems: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        XISOLogger.shared.log("EXPORT_PICKER cancelled by user")
+        activeExportURL = nil
     }
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 // MARK: - C Progress Bridge
@@ -1067,8 +1019,6 @@ final class XISOViewModel: ObservableObject {
     @Published var errorMessage: String = ""
 
     @Published var exportURL: URL?
-    @Published var showExportPicker: Bool = false
-    @Published var showShareSheet: Bool = false
 
     // Xbox 360 USB Directory Explorer State (Instant Single-Level Browsing, Zero Loop!)
     @Published var usbRootPath: String?
@@ -1089,6 +1039,18 @@ final class XISOViewModel: ObservableObject {
 
     private var usbSecurityScopedURL: URL?
     private var hasUSBSecurityScope: Bool = false
+    private var lastPickedUSBPath: String = ""
+    private var lastPickedUSBDate: Date = .distantPast
+
+    func exportCurrentFileToFiles() {
+        guard let url = exportURL else { return }
+        NativeFilesPresenter.shared.presentExport(url: url)
+    }
+
+    func shareCurrentFile() {
+        guard let url = exportURL else { return }
+        NativeFilesPresenter.shared.presentShare(url: url)
+    }
 
     deinit {
         releaseSecurityScope()
@@ -1160,8 +1122,10 @@ final class XISOViewModel: ObservableObject {
     // MARK: - ISO Reading / Extraction
 
     func loadISO(from url: URL, readingLabel: String) {
+        XISOLogger.shared.logSync("ISO_LOAD start url=\(url.absoluteString) path=\(url.path)")
         releaseSecurityScope()
         let accessed = url.startAccessingSecurityScopedResource()
+        XISOLogger.shared.log("ISO_LOAD startAccessingSecurityScopedResource=\(accessed)")
         self.securityScopedURL = url
         self.hasSecurityScope = accessed
 
@@ -1173,10 +1137,13 @@ final class XISOViewModel: ObservableObject {
             var resolvedPath = url.path
 
             if fopen(resolvedPath, "rb") == nil {
+                let errNo = Darwin.errno
+                XISOLogger.shared.log("ISO_LOAD direct fopen failed errno=\(errNo) (\(String(cString: Darwin.strerror(errNo)))), trying NSFileCoordinator...")
                 var coordError: NSError?
                 NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordError) { newURL in
                     resolvedPath = newURL.path
                 }
+                XISOLogger.shared.log("ISO_LOAD coordinated path=\(resolvedPath) coordError=\(coordError?.localizedDescription ?? "none")")
             }
 
             var info = xiso_volume_info_t()
@@ -1186,6 +1153,7 @@ final class XISOViewModel: ObservableObject {
 
             var count: UInt32 = 0
             let result = xiso_inspect_image(resolvedPath, &info, rawNodes, maxNodes, &count)
+            XISOLogger.shared.log("ISO_LOAD xiso_inspect_image rc=\(result) nodes=\(count) offset=0x\(String(info.partition_offset, radix: 16))")
 
             if result != 0 {
                 DispatchQueue.main.async {
@@ -1267,8 +1235,8 @@ final class XISOViewModel: ObservableObject {
                 self.isExtracting = false
                 if res == 0 {
                     self.exportURL = outURL
-                    self.showExportPicker = true
                     self.statusMessage = item.name
+                    NativeFilesPresenter.shared.presentExport(url: outURL)
                 } else {
                     self.errorMessage = "Error extracting \(item.name) (\(res))."
                 }
@@ -1304,7 +1272,7 @@ final class XISOViewModel: ObservableObject {
                 if res == 0 {
                     self.exportURL = destURL
                     self.statusMessage = "Documents/\(baseName)"
-                    self.showExportPicker = true
+                    NativeFilesPresenter.shared.presentExport(url: destURL)
                 } else {
                     self.errorMessage = "Extraction error (\(res))."
                 }
@@ -1312,15 +1280,34 @@ final class XISOViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Xbox 360 USB Directory Explorer (Instant Single-Level, Reveals Hidden Content/)
+    // MARK: - Xbox 360 USB Directory Explorer (Instant Single-Level, Resilient Fallback + Full Diagnostic Log)
 
     func openXboxUSBRoot(at url: URL) {
+        let rawPath = url.path
+        let now = Date()
+        if rawPath == lastPickedUSBPath && now.timeIntervalSince(lastPickedUSBDate) < 1.5 {
+            XISOLogger.shared.log("USB_OPEN duplicate callback suppressed (<1.5s) path=\(rawPath)")
+            return
+        }
+        lastPickedUSBPath = rawPath
+        lastPickedUSBDate = now
+
+        XISOLogger.shared.logSync("USB_OPEN start url=\(url.absoluteString)")
+        XISOLogger.shared.log("USB_OPEN path=\(rawPath) isFileURL=\(url.isFileURL) hasDirectoryPath=\(url.hasDirectoryPath) lastComponent=\(url.lastPathComponent)")
+
         releaseUSBSecurityScope()
         let accessed = url.startAccessingSecurityScopedResource()
+        XISOLogger.shared.logSync("USB_OPEN startAccessingSecurityScopedResource=\(accessed)")
         self.usbSecurityScopedURL = url
         self.hasUSBSecurityScope = accessed
 
-        let rawPath = url.path
+        do {
+            let bm = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+            XISOLogger.shared.log("USB_OPEN minimalBookmark bytes=\(bm.count)")
+        } catch {
+            XISOLogger.shared.log("USB_OPEN minimalBookmark error=\(error.localizedDescription)")
+        }
+
         self.errorMessage = ""
         self.usbStatusMessage = ""
         self.lastUSBSavedURL = nil
@@ -1332,24 +1319,29 @@ final class XISOViewModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             var labelBuf = [CChar](repeating: 0, count: 128)
             var resolvedLabel = url.lastPathComponent
-            if xiso_read_usb_label(rawPath, &labelBuf, labelBuf.count) == 0 {
+            let labelRc = xiso_read_usb_label(rawPath, &labelBuf, labelBuf.count)
+            if labelRc == 0 {
                 let txt = String(cString: labelBuf).trimmingCharacters(in: .whitespacesAndNewlines)
+                XISOLogger.shared.log("USB_LABEL decoded='\(txt)' rc=0")
                 if !txt.isEmpty {
                     resolvedLabel = "\(txt) (\(url.lastPathComponent))"
                 }
+            } else {
+                XISOLogger.shared.log("USB_LABEL not found or unreadable rc=\(labelRc)")
             }
             DispatchQueue.main.async {
                 self.usbDriveLabel = resolvedLabel
             }
-            self.loadUSBDirectoryOnBackground(rawPath)
+            self.loadUSBDirectoryOnBackground(rawPath, urlHint: url)
         }
     }
 
     func navigateUSB(to path: String) {
+        XISOLogger.shared.log("USB_NAVIGATE -> \(path)")
         self.currentUSBPath = path
         self.errorMessage = ""
         DispatchQueue.global(qos: .userInitiated).async {
-            self.loadUSBDirectoryOnBackground(path)
+            self.loadUSBDirectoryOnBackground(path, urlHint: URL(fileURLWithPath: path, isDirectory: true))
         }
     }
 
@@ -1357,20 +1349,18 @@ final class XISOViewModel: ObservableObject {
         guard canGoUpInUSB, let root = usbRootPath else { return }
         let parent = URL(fileURLWithPath: currentUSBPath).deletingLastPathComponent().path
         let target = parent.count < root.count ? root : parent
+        XISOLogger.shared.log("USB_NAVIGATE_UP -> \(target)")
         navigateUSB(to: target)
     }
 
-    private func loadUSBDirectoryOnBackground(_ path: String) {
-        DispatchQueue.main.async {
-            self.isListingUSB = true
-        }
-
+    private func parseCUSBItems(from path: String) -> (rc: Int32, posixErrno: Int32, items: [USBDirectoryItem]) {
         let maxItems: UInt32 = 2048
         let rawItems = UnsafeMutablePointer<xiso_usb_item_t>.allocate(capacity: Int(maxItems))
         defer { rawItems.deallocate() }
         var count: UInt32 = 0
 
         let rc = xiso_list_usb_directory(path, rawItems, maxItems, &count)
+        let lastErr = xiso_get_last_errno()
         var parsed: [USBDirectoryItem] = []
 
         if rc == 0 {
@@ -1414,14 +1404,144 @@ final class XISOViewModel: ObservableObject {
                 )
             }
         }
+        return (rc, lastErr, parsed)
+    }
+
+    private func listViaFileManager(url: URL) -> [USBDirectoryItem]? {
+        let fm = FileManager.default
+        do {
+            // Empty options: DO NOT skip hidden files (reveals FAT32 hidden Content/ folder!)
+            let urls = try fm.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .isHiddenKey],
+                options: []
+            )
+            XISOLogger.shared.log("USB_FM contentsOfDirectory succeeded count=\(urls.count) at \(url.path)")
+            var out: [USBDirectoryItem] = []
+            for child in urls {
+                let name = child.lastPathComponent
+                if name == ".DS_Store" || name.hasPrefix("._") || name == ".Spotlight-V100" || name == ".Trashes" || name == ".fseventsd" {
+                    continue
+                }
+                let vals = try? child.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .isHiddenKey])
+                let isDir = vals?.isDirectory ?? false
+                let fsize = UInt64(max(0, vals?.fileSize ?? 0))
+                let isHidden = vals?.isHidden ?? name.hasPrefix(".")
+                XISOLogger.shared.log("  FM_ITEM name='\(name)' dir=\(isDir) hidden=\(isHidden) size=\(fsize)")
+                out.append(
+                    USBDirectoryItem(
+                        name: name,
+                        fullPath: child.path,
+                        displayTitle: "",
+                        titleID: "",
+                        categoryLabel: name.caseInsensitiveCompare("Content") == .orderedSame ? "Xbox 360 Content" : "",
+                        contentType: 0,
+                        sizeBytes: fsize,
+                        isDirectory: isDir,
+                        isHidden: isHidden,
+                        isGodDataDir: false,
+                        hasSiblingGodData: false,
+                        godDataPath: "",
+                        godChunkCount: 0
+                    )
+                )
+            }
+            return out.sorted { a, b in
+                if a.isDirectory != b.isDirectory { return a.isDirectory && !b.isDirectory }
+                if a.name.caseInsensitiveCompare("Content") == .orderedSame { return true }
+                if b.name.caseInsensitiveCompare("Content") == .orderedSame { return false }
+                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            }
+        } catch {
+            XISOLogger.shared.log("USB_FM contentsOfDirectory FAILED err=\(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func loadUSBDirectoryOnBackground(_ path: String, urlHint: URL) {
+        DispatchQueue.main.async {
+            self.isListingUSB = true
+        }
+
+        XISOLogger.shared.logSync("USB_LIST start path=\(path)")
+
+        // Tier 1: Fast POSIX opendir() + stat() + hidden Content/Xbox360 probes
+        let res = parseCUSBItems(from: path)
+        if res.rc == 0 {
+            XISOLogger.shared.log("USB_LIST POSIX ok count=\(res.items.count)")
+            for item in res.items {
+                XISOLogger.shared.log("  POSIX_ITEM name='\(item.name)' dir=\(item.isDirectory) hidden=\(item.isHidden) size=\(item.sizeBytes) cat='\(item.categoryLabel)' title='\(item.displayTitle)' xiso=\(item.canConvertToXISO)")
+            }
+        } else {
+            let errStr = String(cString: Darwin.strerror(res.posixErrno))
+            XISOLogger.shared.logSync("USB_LIST POSIX FAILED rc=\(res.rc) errno=\(res.posixErrno) (\(errStr))")
+        }
+
+        // Diagnostic probe for hidden Content/ & Xbox360/ via FileManager & POSIX stat
+        let fm = FileManager.default
+        for probe in ["Content", "CONTENT", "Xbox360"] {
+            let p = (path as NSString).appendingPathComponent(probe)
+            var isDir: ObjCBool = false
+            let exists = fm.fileExists(atPath: p, isDirectory: &isDir)
+            var st: Darwin.stat = .init()
+            let stRc = Darwin.stat(p, &st)
+            let stErr = stRc == 0 ? 0 : Darwin.errno
+            XISOLogger.shared.log("USB_PROBE '\(probe)' fmExists=\(exists)(dir=\(isDir.boolValue)) statRc=\(stRc)(errno=\(stErr))")
+        }
+
+        // Tier 2: Cross-check / Fallback via Swift FileManager (empty options -> includes hidden items)
+        var finalItems = res.items
+        var finalError = ""
+
+        if res.rc != 0 {
+            if let fmItems = listViaFileManager(url: urlHint) {
+                finalItems = fmItems
+                XISOLogger.shared.log("USB_LIST recovered via FileManager count=\(fmItems.count)")
+            } else {
+                // Tier 3: Single non-recursive NSFileCoordinator attempt ONLY when both POSIX and FileManager failed
+                XISOLogger.shared.logSync("USB_LIST both POSIX & FM failed -> trying single NSFileCoordinator...")
+                var coordError: NSError?
+                var coordPath: String?
+                NSFileCoordinator().coordinate(readingItemAt: urlHint, options: .withoutChanges, error: &coordError) { newURL in
+                    coordPath = newURL.path
+                }
+                XISOLogger.shared.logSync("USB_LIST NSFileCoordinator finished coordPath=\(coordPath ?? "nil") err=\(coordError?.localizedDescription ?? "none")")
+
+                if let cp = coordPath {
+                    let retryRes = parseCUSBItems(from: cp)
+                    if retryRes.rc == 0 {
+                        finalItems = retryRes.items
+                        XISOLogger.shared.log("USB_LIST recovered after NSFileCoordinator count=\(retryRes.items.count)")
+                    } else if let fmRetry = listViaFileManager(url: URL(fileURLWithPath: cp, isDirectory: true)) {
+                        finalItems = fmRetry
+                        XISOLogger.shared.log("USB_LIST recovered via FM after NSFileCoordinator count=\(fmRetry.count)")
+                    } else {
+                        let errStr = String(cString: Darwin.strerror(retryRes.posixErrno))
+                        finalError = "Cannot open USB folder \(urlHint.lastPathComponent) (POSIX errno \(retryRes.posixErrno): \(errStr)). See ExtractXISO_log.txt."
+                    }
+                } else {
+                    let errStr = String(cString: Darwin.strerror(res.posixErrno))
+                    finalError = "Cannot open USB folder \(urlHint.lastPathComponent) (POSIX errno \(res.posixErrno): \(errStr)). See ExtractXISO_log.txt."
+                }
+            }
+        } else if !res.items.contains(where: { $0.name.caseInsensitiveCompare("Content") == .orderedSame }) {
+            // Even when POSIX succeeded, check if FileManager sees additional entries (e.g. FileProvider virtual items)
+            if let fmItems = listViaFileManager(url: urlHint), fmItems.count > res.items.count {
+                let existingNames = Set(res.items.map { $0.name.lowercased() })
+                for extra in fmItems where !existingNames.contains(extra.name.lowercased()) {
+                    finalItems.append(extra)
+                }
+                XISOLogger.shared.log("USB_LIST merged extra FileManager items -> total=\(finalItems.count)")
+            }
+        }
 
         DispatchQueue.main.async {
             self.isListingUSB = false
-            if rc != 0 {
-                self.errorMessage = "Cannot open USB folder \(URL(fileURLWithPath: path).lastPathComponent) (code \(rc))."
+            if !finalError.isEmpty {
+                self.errorMessage = finalError
                 self.usbItems = []
             } else {
-                self.usbItems = parsed
+                self.usbItems = finalItems
             }
         }
     }
@@ -1450,7 +1570,9 @@ final class XISOViewModel: ObservableObject {
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
+            XISOLogger.shared.log("USB_GOD_TO_XISO start src=\(dataDirPath) dst=\(destURL.path)")
             let res = xiso_convert_god_to_iso(dataDirPath, destURL.path, cProgressCallback, nil)
+            XISOLogger.shared.log("USB_GOD_TO_XISO done rc=\(res)")
             DispatchQueue.main.async {
                 activeProgressBridge = nil
                 self.isUSBTaskBusy = false
@@ -1501,7 +1623,9 @@ final class XISOViewModel: ObservableObject {
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
+            XISOLogger.shared.log("USB_FOLDER_TO_XISO start src=\(srcPath) dst=\(destURL.path) patch=\(patch)")
             let res = xiso_create_from_folder(srcPath, destURL.path, patch, cProgressCallback, nil)
+            XISOLogger.shared.log("USB_FOLDER_TO_XISO done rc=\(res)")
             DispatchQueue.main.async {
                 activeProgressBridge = nil
                 self.isUSBTaskBusy = false
@@ -1544,7 +1668,9 @@ final class XISOViewModel: ObservableObject {
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
+            XISOLogger.shared.log("USB_DOWNLOAD start src=\(srcPath) dst=\(destURL.path)")
             let res = xiso_copy_usb_item_to_local(srcPath, destURL.path, cProgressCallback, nil)
+            XISOLogger.shared.log("USB_DOWNLOAD done rc=\(res)")
             DispatchQueue.main.async {
                 activeProgressBridge = nil
                 self.isUSBTaskBusy = false
@@ -1553,7 +1679,7 @@ final class XISOViewModel: ObservableObject {
                     self.lastUSBSavedIsISO = false
                     self.exportURL = destURL
                     self.usbStatusMessage = "\(savedLabel): Extract-XISO/USB_Downloads/\(destName)"
-                    self.showExportPicker = true
+                    NativeFilesPresenter.shared.presentExport(url: destURL)
                 } else {
                     self.errorMessage = "Error downloading \(displayName) (code \(res))."
                 }
@@ -1687,6 +1813,21 @@ struct SettingsLanguageSheet: View {
                             }
                         }
                     }
+
+                    NavigationLink(destination: DiagnosticLogView()) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "doc.text.magnifyingglass")
+                                .foregroundColor(.cyan)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Diagnostic Log")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundColor(.primary)
+                                Text("Extract-XISO/ExtractXISO_log.txt")
+                                    .font(.caption.monospaced())
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
                 }
             }
             .searchable(text: $searchText, prompt: l10n.searchLanguagePlaceholder)
@@ -1705,14 +1846,79 @@ struct SettingsLanguageSheet: View {
     }
 }
 
-// MARK: - Main ContentView
+struct DiagnosticLogView: View {
+    @State private var logText: String = XISOLogger.shared.readAll()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                Text(logText)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(.green)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .textSelection(.enabled)
+            }
+            .background(Color.black)
+
+            HStack(spacing: 10) {
+                Button {
+                    logText = XISOLogger.shared.readAll()
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.12))
+                        .foregroundColor(.white)
+                        .cornerRadius(10)
+                }
+
+                Button {
+                    NativeFilesPresenter.shared.presentShare(url: XISOLogger.shared.logFileURL)
+                } label: {
+                    Label("Share Log", systemImage: "square.and.arrow.up")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color(red: 0.063, green: 0.486, blue: 0.063))
+                        .foregroundColor(.white)
+                        .cornerRadius(10)
+                }
+
+                Button {
+                    XISOLogger.shared.clear()
+                    logText = XISOLogger.shared.readAll()
+                } label: {
+                    Label("Clear", systemImage: "trash")
+                        .font(.caption.bold())
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 14)
+                        .background(Color.red.opacity(0.25))
+                        .foregroundColor(.red)
+                        .cornerRadius(10)
+                }
+            }
+            .padding(12)
+            .background(Color(red: 0.067, green: 0.094, blue: 0.153))
+        }
+        .navigationTitle("ExtractXISO_log.txt")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            logText = XISOLogger.shared.readAll()
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Main ContentView (Modern SwiftUI .fileImporter + Full-Screen NavigationStack for Feather & LiveContainer)
 
 struct ContentView: View {
     @StateObject private var vm = XISOViewModel()
     @AppStorage("extract_xiso_language") private var selectedLanguage: String = "system"
     @State private var activeTab: MainAppTab = .extract
-    @State private var showDocumentPicker = false
-    @State private var showFolderPicker = false
+    @State private var showIsoImporter = false
+    @State private var showFolderImporter = false
     @State private var showSettingsSheet = false
 
     private let xboxGreen = Color(red: 0.063, green: 0.486, blue: 0.063)
@@ -1724,99 +1930,154 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationView {
-            ZStack {
-                darkBg.ignoresSafeArea()
-
-                VStack(spacing: 0) {
-                    Picker("", selection: $activeTab) {
-                        Text(l10n.tabExtract).tag(MainAppTab.extract)
-                        Text(l10n.tabUsbCreate).tag(MainAppTab.usbCreate)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(cardBg)
-
-                    if !vm.errorMessage.isEmpty {
-                        HStack {
-                            Text(vm.errorMessage)
-                                .font(.caption)
-                                .foregroundColor(.red)
-                            Spacer()
-                            Button {
-                                vm.errorMessage = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(.red)
-                            }
-                        }
-                        .padding(12)
-                        .background(Color.red.opacity(0.15))
-                    }
-
-                    if activeTab == .extract {
-                        extractTabContent
-                    } else {
-                        usbExplorerTabContent
-                    }
+        Group {
+            if #available(iOS 16.0, *) {
+                NavigationStack {
+                    mainScaffold
                 }
-            }
-            .navigationTitle("Extract-XISO")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        showSettingsSheet = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .foregroundColor(.green)
-                    }
+            } else {
+                NavigationView {
+                    mainScaffold
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        if activeTab == .extract {
-                            showDocumentPicker = true
-                        } else {
-                            showFolderPicker = true
-                        }
-                    } label: {
-                        Image(systemName: activeTab == .extract ? "opticaldisc" : "externaldrive.fill")
-                            .foregroundColor(.green)
-                    }
-                }
-            }
-            .sheet(isPresented: $showSettingsSheet) {
-                SettingsLanguageSheet(selectedLanguage: $selectedLanguage)
-            }
-            .sheet(isPresented: $showDocumentPicker) {
-                DocumentPickerView { pickedURL in
-                    activeTab = .extract
-                    vm.loadISO(from: pickedURL, readingLabel: l10n.readingStatus)
-                }
-            }
-            .sheet(isPresented: $showFolderPicker) {
-                FolderDocumentPickerView { pickedFolder in
-                    activeTab = .usbCreate
-                    vm.openXboxUSBRoot(at: pickedFolder)
-                }
-            }
-            .sheet(isPresented: $vm.showExportPicker) {
-                if let exportURL = vm.exportURL {
-                    DocumentExportPickerView(urlToExport: exportURL)
-                }
-            }
-            .sheet(isPresented: $vm.showShareSheet) {
-                if let exportURL = vm.exportURL {
-                    ActivityView(activityItems: [exportURL])
-                }
-            }
-            .onOpenURL { incomingURL in
-                activeTab = .extract
-                vm.loadISO(from: incomingURL, readingLabel: l10n.readingStatus)
+                .navigationViewStyle(.stack)
             }
         }
-        .navigationViewStyle(.stack)
+        // Modern iOS 14-26 Native SwiftUI File Importer for XISO Images (Full-Screen on Feather, Zero Loop on LiveContainer)
+        .background(
+            Color.clear
+                .fileImporter(
+                    isPresented: $showIsoImporter,
+                    allowedContentTypes: [.item, .data, .diskImage],
+                    allowsMultipleSelection: false
+                ) { result in
+                    handleIsoImportResult(result)
+                }
+        )
+        // Separate Modern SwiftUI File Importer for Xbox 360 USB / Folders (Dedicated Node with Constant [.folder])
+        .background(
+            Color.clear
+                .fileImporter(
+                    isPresented: $showFolderImporter,
+                    allowedContentTypes: [.folder],
+                    allowsMultipleSelection: false
+                ) { result in
+                    handleFolderImportResult(result)
+                }
+        )
+        .sheet(isPresented: $showSettingsSheet) {
+            SettingsLanguageSheet(selectedLanguage: $selectedLanguage)
+        }
+        .onOpenURL { incomingURL in
+            XISOLogger.shared.logSync("ON_OPEN_URL url=\(incomingURL.absoluteString)")
+            activeTab = .extract
+            vm.loadISO(from: incomingURL, readingLabel: l10n.readingStatus)
+        }
+    }
+
+    private func triggerIsoPicker() {
+        XISOLogger.shared.logSync("UI_ACTION tap Open XISO (.fileImporter [.item, .data, .diskImage])")
+        showIsoImporter = true
+    }
+
+    private func triggerFolderPicker() {
+        XISOLogger.shared.logSync("UI_ACTION tap Select Xbox USB / Folder (.fileImporter [.folder])")
+        showFolderImporter = true
+    }
+
+    private func handleIsoImportResult(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            XISOLogger.shared.logSync("FILE_IMPORTER_ISO success count=\(urls.count) urls=\(urls.map { $0.absoluteString })")
+            guard let first = urls.first else { return }
+            activeTab = .extract
+            vm.loadISO(from: first, readingLabel: l10n.readingStatus)
+        case .failure(let error):
+            let nsErr = error as NSError
+            XISOLogger.shared.logSync("FILE_IMPORTER_ISO failure domain=\(nsErr.domain) code=\(nsErr.code) desc=\(nsErr.localizedDescription)")
+            if nsErr.code != NSUserCancelledError {
+                vm.errorMessage = "File picker error: \(nsErr.localizedDescription)"
+            }
+        }
+    }
+
+    private func handleFolderImportResult(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            XISOLogger.shared.logSync("FILE_IMPORTER_FOLDER success count=\(urls.count) urls=\(urls.map { $0.absoluteString })")
+            guard let first = urls.first else { return }
+            activeTab = .usbCreate
+            vm.openXboxUSBRoot(at: first)
+        case .failure(let error):
+            let nsErr = error as NSError
+            XISOLogger.shared.logSync("FILE_IMPORTER_FOLDER failure domain=\(nsErr.domain) code=\(nsErr.code) desc=\(nsErr.localizedDescription)")
+            if nsErr.code != NSUserCancelledError {
+                vm.errorMessage = "Folder picker error: \(nsErr.localizedDescription)"
+            }
+        }
+    }
+
+    private var mainScaffold: some View {
+        ZStack {
+            darkBg.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                Picker("", selection: $activeTab) {
+                    Text(l10n.tabExtract).tag(MainAppTab.extract)
+                    Text(l10n.tabUsbCreate).tag(MainAppTab.usbCreate)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(cardBg)
+
+                if !vm.errorMessage.isEmpty {
+                    HStack {
+                        Text(vm.errorMessage)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                        Spacer()
+                        Button {
+                            vm.errorMessage = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.red)
+                        }
+                    }
+                    .padding(12)
+                    .background(Color.red.opacity(0.15))
+                }
+
+                if activeTab == .extract {
+                    extractTabContent
+                } else {
+                    usbExplorerTabContent
+                }
+            }
+        }
+        .navigationTitle("Extract-XISO")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    showSettingsSheet = true
+                } label: {
+                    Image(systemName: "gearshape.fill")
+                        .foregroundColor(.green)
+                }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    if activeTab == .extract {
+                        triggerIsoPicker()
+                    } else {
+                        triggerFolderPicker()
+                    }
+                } label: {
+                    Image(systemName: activeTab == .extract ? "opticaldisc" : "externaldrive.fill")
+                        .foregroundColor(.green)
+                }
+            }
+        }
     }
 
     // MARK: - Tab 1: Extract / Browse XISO
@@ -1870,7 +2131,7 @@ struct ContentView: View {
                     .padding(.horizontal, 28)
 
                 Button {
-                    showFolderPicker = true
+                    triggerFolderPicker()
                 } label: {
                     HStack {
                         Image(systemName: "externaldrive.fill")
@@ -1903,7 +2164,7 @@ struct ContentView: View {
                     }
                     Spacer()
                     Button(l10n.changeFolderButton) {
-                        showFolderPicker = true
+                        triggerFolderPicker()
                     }
                     .font(.caption.bold())
                     .foregroundColor(.green)
@@ -1972,7 +2233,7 @@ struct ContentView: View {
                         HStack(spacing: 10) {
                             Button {
                                 vm.exportURL = savedURL
-                                vm.showExportPicker = true
+                                vm.exportCurrentFileToFiles()
                             } label: {
                                 HStack {
                                     Image(systemName: "folder.fill")
@@ -2237,7 +2498,7 @@ struct ContentView: View {
                 .padding(.horizontal, 32)
 
             Button {
-                showDocumentPicker = true
+                triggerIsoPicker()
             } label: {
                 HStack {
                     Image(systemName: "folder.badge.plus")
@@ -2395,7 +2656,7 @@ struct ContentView: View {
                     Spacer()
                     if vm.exportURL != nil {
                         Button(l10n.saveToFilesButton) {
-                            vm.showExportPicker = true
+                            vm.exportCurrentFileToFiles()
                         }
                         .font(.caption.bold())
                         .foregroundColor(.green)
@@ -2425,7 +2686,7 @@ struct ContentView: View {
 
                 if vm.exportURL != nil && !vm.isExtracting {
                     Button {
-                        vm.showShareSheet = true
+                        vm.shareCurrentFile()
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                             .font(.headline)
