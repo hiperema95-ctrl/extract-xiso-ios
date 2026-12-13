@@ -1483,10 +1483,10 @@ final class XISOViewModel: ObservableObject {
             let p = (path as NSString).appendingPathComponent(probe)
             var isDir: ObjCBool = false
             let exists = fm.fileExists(atPath: p, isDirectory: &isDir)
-            var st: Darwin.stat = .init()
-            let stRc = Darwin.stat(p, &st)
-            let stErr = stRc == 0 ? 0 : Darwin.errno
-            XISOLogger.shared.log("USB_PROBE '\(probe)' fmExists=\(exists)(dir=\(isDir.boolValue)) statRc=\(stRc)(errno=\(stErr))")
+            var stIsDir: Bool = false
+            var stErr: Int32 = 0
+            let stRc = xiso_probe_path(p, &stIsDir, &stErr)
+            XISOLogger.shared.log("USB_PROBE '\(probe)' fmExists=\(exists)(dir=\(isDir.boolValue)) statRc=\(stRc)(dir=\(stIsDir),errno=\(stErr))")
         }
 
         // Tier 2: Cross-check / Fallback via Swift FileManager (empty options -> includes hidden items)

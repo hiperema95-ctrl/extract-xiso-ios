@@ -109,6 +109,9 @@ int xiso_list_usb_directory(
 /* Returns last POSIX errno recorded by xiso_list_usb_directory or file I/O calls */
 int xiso_get_last_errno(void);
 
+/* POSIX stat() probe helper for Swift diagnostics (avoids Swift Darwin.stat struct/func ambiguity) */
+int xiso_probe_path(const char *path, bool *out_is_dir, int *out_errno);
+
 /* Stream-copy a single file or entire folder (e.g. DLC / Title Update / Save) from USB directly to iPhone */
 int xiso_copy_usb_item_to_local(
     const char *src_path,

@@ -1537,6 +1537,23 @@ int xiso_get_last_errno(void) {
     return g_last_posix_errno;
 }
 
+int xiso_probe_path(const char *path, bool *out_is_dir, int *out_errno) {
+    if (out_is_dir) *out_is_dir = false;
+    if (out_errno) *out_errno = 0;
+    if (!path) {
+        if (out_errno) *out_errno = EINVAL;
+        return -1;
+    }
+    errno = 0;
+    struct stat st;
+    if (stat(path, &st) == 0) {
+        if (out_is_dir) *out_is_dir = S_ISDIR(st.st_mode);
+        return 0;
+    }
+    if (out_errno) *out_errno = errno;
+    return -1;
+}
+
 int xiso_list_usb_directory(
     const char *dir_path,
     xiso_usb_item_t *out_items,
