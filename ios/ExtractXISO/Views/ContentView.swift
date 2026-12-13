@@ -921,7 +921,7 @@ struct USBDirectoryItem: Identifiable, Hashable {
     }
 }
 
-// MARK: - Native UIKit Document Picker, Exporter & Share Presenter (Direct UIKit Presentation for Feather, iOS 15-27 & LiveContainer)
+// MARK: - Native UIKit Document Picker, Exporter & Share Presenter (Exact EdgyiOS Pattern for Feather & LiveContainer)
 
 final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
     static let shared = NativeFilesPresenter()
@@ -944,36 +944,111 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
     private weak var activePicker: UIDocumentPickerViewController?
 
     private func topViewController() -> UIViewController? {
-        let windowScenes = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-        let prioritizedScenes = windowScenes.sorted { a, b in
-            func rank(_ state: UIScene.ActivationState) -> Int {
-                switch state {
-                case .foregroundActive: return 0
-                case .foregroundInactive: return 1
-                default: return 2
-                }
-            }
-            return rank(a.activationState) < rank(b.activationState)
+        var keyWindow: UIWindow?
+        for scene in UIApplication.shared.connectedScenes {
+            guard scene.activationState == .foregroundActive,
+                  let ws = scene as? UIWindowScene,
+                  ws.session.role == .windowApplication else { continue }
+            keyWindow = ws.windows.first(where: { $0.isKeyWindow && !$0.isHidden }) ?? ws.windows.first(where: { !$0.isHidden })
+            if keyWindow != nil { break }
+        }
+        if keyWindow == nil {
+            let fallbackScene = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first
+            keyWindow = fallbackScene?.windows.first(where: { $0.isKeyWindow }) ?? fallbackScene?.windows.first
         }
 
-        var root: UIViewController?
-        var winInfo = "none"
-        for scene in prioritizedScenes {
-            let candidates = scene.windows.filter { !$0.isHidden && $0.rootViewController != nil }
-            if let keyWin = candidates.first(where: { $0.isKeyWindow }) ?? candidates.first {
-                root = keyWin.rootViewController
-                winInfo = "\(Int(keyWin.bounds.width))x\(Int(keyWin.bounds.height)) key=\(keyWin.isKeyWindow) state=\(scene.activationState.rawValue)"
-                break
-            }
-        }
-
-        var top = root
+        var top = keyWindow?.rootViewController
         while let presented = top?.presentedViewController, !presented.isBeingDismissed {
             top = presented
         }
-        XISOLogger.shared.logSync("UIKIT_TOP_VC top=\(top.map { String(describing: type(of: $0)) } ?? "nil") win=\(winInfo) scenes=\(windowScenes.count)")
+        let winDesc = keyWindow.map { "\(Int($0.bounds.width))x\(Int($0.bounds.height)) key=\($0.isKeyWindow)" } ?? "nil"
+        XISOLogger.shared.logSync("UIKIT_TOP_VC top=\(top.map { String(describing: type(of: $0)) } ?? "nil") win=\(winDesc)")
         return top
+    }
+
+    /// Scans "On My iPhone -> Extract-XISO" (Documents) for local .iso/.xiso files (instant zero-XPC selection like EdgyiOS)
+    private func scanLocalDocumentsISOs() -> [URL] {
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return [] }
+        let dirs = [docs, docs.appendingPathComponent("Imports", isDirectory: true)]
+        var found: [URL] = []
+        for dir in dirs {
+            guard let items = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for item in items {
+                let isDir = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                if isDir { continue }
+                let ext = item.pathExtension.lowercased()
+                if ext == "iso" || ext == "xiso" {
+                    found.append(item)
+                }
+            }
+        }
+        return found.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    /// Scans "On My iPhone -> Extract-XISO" (Documents) for user folders (e.g. copied Xbox 360 Content / game folders)
+    private func scanLocalDocumentsFolders() -> [URL] {
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return [] }
+        guard let items = try? fm.contentsOfDirectory(
+            at: docs,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: []
+        ) else { return [] }
+        var found: [URL] = []
+        for item in items {
+            let name = item.lastPathComponent
+            if name == "Imports" || name.hasPrefix(".") { continue }
+            let isDir = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            if isDir {
+                found.append(item)
+            }
+        }
+        return found.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private func presentSystemIsoPicker(from presenter: UIViewController, onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
+        // Exact EdgyiOS pattern: asCopy: true (instant APFS clone) works on Feather/SideStore with ANY cert without open-in-place XPC restrictions
+        let types: [UTType] = [UTType.data, UTType.content, UTType.diskImage, UTType.archive]
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        picker.modalPresentationStyle = .fullScreen
+        picker.presentationController?.delegate = self
+
+        self.activeRequest = .openISO(onPick: onPick, onError: onError)
+        self.activePicker = picker
+
+        XISOLogger.shared.logSync("UIKIT_PICKER_ISO presenting fullScreen (asCopy=true) via \(String(describing: type(of: presenter)))")
+        presenter.present(picker, animated: true) {
+            XISOLogger.shared.logSync("UIKIT_PICKER_ISO presented successfully")
+        }
+    }
+
+    private func presentSystemFolderPicker(from presenter: UIViewController, onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
+        // Exact EdgyiOS pattern: explicit init(forOpeningContentTypes: [UTType.folder], asCopy: false) + modalPresentationStyle = .fullScreen
+        // Calls ObjC selector initForOpeningContentTypes:asCopy: (matching both Feather full-screen and LiveContainer hooks)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder], asCopy: false)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        picker.modalPresentationStyle = .fullScreen
+        picker.presentationController?.delegate = self
+
+        self.activeRequest = .openFolder(onPick: onPick, onError: onError)
+        self.activePicker = picker
+
+        XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting fullScreen (asCopy=false) via \(String(describing: type(of: presenter)))")
+        presenter.present(picker, animated: true) {
+            XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presented successfully")
+        }
     }
 
     func presentOpenIsoPicker(onPick: @escaping (URL) -> Void, onError: @escaping (String) -> Void) {
@@ -988,22 +1063,30 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
                 return
             }
 
-            let picker = UIDocumentPickerViewController(
-                forOpeningContentTypes: [UTType.item, UTType.data, UTType.diskImage],
-                asCopy: false
-            )
-            picker.allowsMultipleSelection = false
-            picker.shouldShowFileExtensions = true
-            picker.delegate = self
-            picker.presentationController?.delegate = self
-
-            self.activeRequest = .openISO(onPick: onPick, onError: onError)
-            self.activePicker = picker
-
-            XISOLogger.shared.logSync("UIKIT_PICKER_ISO presenting via \(String(describing: type(of: presenter)))")
-            presenter.present(picker, animated: true) {
-                XISOLogger.shared.logSync("UIKIT_PICKER_ISO presented successfully")
+            let localISOs = self.scanLocalDocumentsISOs()
+            if !localISOs.isEmpty {
+                let alert = UIAlertController(
+                    title: "Extract-XISO",
+                    message: "On My iPhone → Extract-XISO",
+                    preferredStyle: .alert
+                )
+                for candidate in localISOs.prefix(8) {
+                    alert.addAction(UIAlertAction(title: candidate.lastPathComponent, style: .default) { _ in
+                        XISOLogger.shared.logSync("LOCAL_ISO_PICK selected=\(candidate.path)")
+                        onPick(candidate)
+                    })
+                }
+                alert.addAction(UIAlertAction(title: "iOS Files App...", style: .default) { _ in
+                    if let p = self.topViewController() {
+                        self.presentSystemIsoPicker(from: p, onPick: onPick, onError: onError)
+                    }
+                })
+                alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                presenter.present(alert, animated: true)
+                return
             }
+
+            self.presentSystemIsoPicker(from: presenter, onPick: onPick, onError: onError)
         }
     }
 
@@ -1019,20 +1102,30 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
                 return
             }
 
-            // Official Apple 1-argument folder picker initializer (opens folder / USB volume in place)
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder])
-            picker.allowsMultipleSelection = false
-            picker.shouldShowFileExtensions = true
-            picker.delegate = self
-            picker.presentationController?.delegate = self
-
-            self.activeRequest = .openFolder(onPick: onPick, onError: onError)
-            self.activePicker = picker
-
-            XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presenting via \(String(describing: type(of: presenter)))")
-            presenter.present(picker, animated: true) {
-                XISOLogger.shared.logSync("UIKIT_PICKER_FOLDER presented successfully")
+            let localFolders = self.scanLocalDocumentsFolders()
+            if !localFolders.isEmpty {
+                let alert = UIAlertController(
+                    title: "Xbox USB / Folder",
+                    message: "On My iPhone → Extract-XISO",
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: "iOS Files / USB Drive...", style: .default) { _ in
+                    if let p = self.topViewController() {
+                        self.presentSystemFolderPicker(from: p, onPick: onPick, onError: onError)
+                    }
+                })
+                for folder in localFolders.prefix(6) {
+                    alert.addAction(UIAlertAction(title: folder.lastPathComponent, style: .default) { _ in
+                        XISOLogger.shared.logSync("LOCAL_FOLDER_PICK selected=\(folder.path)")
+                        onPick(folder)
+                    })
+                }
+                alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                presenter.present(alert, animated: true)
+                return
             }
+
+            self.presentSystemFolderPicker(from: presenter, onPick: onPick, onError: onError)
         }
     }
 
@@ -1045,6 +1138,7 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
             }
             let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
             picker.delegate = self
+            picker.modalPresentationStyle = .fullScreen
             picker.presentationController?.delegate = self
             self.activeRequest = .exportFile(url)
             self.activePicker = picker
@@ -1070,6 +1164,30 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
         }
     }
 
+    /// Stabilizes an asCopy:true Inbox ISO URL into Documents/Imports using O(1) APFS move (exact EdgyiOS pattern)
+    private func stabilizeImportedISO(_ url: URL) -> URL {
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return url }
+        if url.path.hasPrefix(docs.path) {
+            return url
+        }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
+        let importDir = docs.appendingPathComponent("Imports", isDirectory: true)
+        try? fm.createDirectory(at: importDir, withIntermediateDirectories: true)
+        let dest = importDir.appendingPathComponent(url.lastPathComponent)
+        try? fm.removeItem(at: dest)
+        do {
+            try fm.moveItem(at: url, to: dest)
+            XISOLogger.shared.logSync("ISO_IMPORT moved O(1) -> \(dest.path)")
+            return dest
+        } catch {
+            XISOLogger.shared.logSync("ISO_IMPORT move fallback err=\(error.localizedDescription), using direct URL")
+            return url
+        }
+    }
+
     private func handlePickedURLs(_ urls: [URL], source: String) {
         let req = self.activeRequest
         let tag = req?.label ?? "NONE"
@@ -1081,8 +1199,9 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
         switch request {
         case .openISO(let onPick, _):
             if let first = urls.first {
+                let stabilized = self.stabilizeImportedISO(first)
                 DispatchQueue.main.async {
-                    onPick(first)
+                    onPick(stabilized)
                 }
             }
         case .openFolder(let onPick, _):

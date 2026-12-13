@@ -1,0 +1,19 @@
+[2026-12-13T11:41:47.048Z] [MAIN] ============================================================
+[2026-12-13T11:41:47.048Z] [MAIN] APP LAUNCH Extract-XISO v1.0.0 (build 2)
+[2026-12-13T11:41:47.048Z] [MAIN] BundleID=com.xboxdev.extractxiso | iOS=27.2.1 | Model=iPhone
+[2026-12-13T11:41:47.048Z] [MAIN] Screen=402x874 @3x | Runtime=LiveContainer
+[2026-12-13T11:41:47.048Z] [MAIN] Documents=/var/mobile/Containers/Data/Application/A0825DD4-A33C-4177-8FBA-356F8963BA67/Documents/Data/Application/1446F5FE-6702-4E1B-8340-92B39DC544C5/Documents
+[2026-12-13T11:41:47.048Z] [MAIN] LogFile=/var/mobile/Containers/Data/Application/A0825DD4-A33C-4177-8FBA-356F8963BA67/Documents/Data/Application/1446F5FE-6702-4E1B-8340-92B39DC544C5/Documents/ExtractXISO_log.txt
+[2026-12-13T11:41:47.048Z] [MAIN] ============================================================
+[2026-12-13T11:41:48.895Z] [MAIN] UI_ACTION tap Select Xbox USB / Folder (.fileImporter [.folder])
+[2026-12-13T12:03:56.362Z] [MAIN] ============================================================
+[2026-12-13T12:03:56.362Z] [MAIN] APP LAUNCH Extract-XISO v1.0.0 (build 3)
+[2026-12-13T12:03:56.362Z] [MAIN] BundleID=com.xboxdev.extractxiso | iOS=27.2.1 | Model=iPhone
+[2026-12-13T12:03:56.362Z] [MAIN] Screen=402x874 @3x | Runtime=LiveContainer
+[2026-12-13T12:03:56.362Z] [MAIN] Documents=/var/mobile/Containers/Data/Application/A0825DD4-A33C-4177-8FBA-356F8963BA67/Documents/Data/Application/1446F5FE-6702-4E1B-8340-92B39DC544C5/Documents
+[2026-12-13T12:03:56.362Z] [MAIN] LogFile=/var/mobile/Containers/Data/Application/A0825DD4-A33C-4177-8FBA-356F8963BA67/Documents/Data/Application/1446F5FE-6702-4E1B-8340-92B39DC544C5/Documents/ExtractXISO_log.txt
+[2026-12-13T12:03:56.362Z] [MAIN] ============================================================
+[2026-12-13T12:03:58.821Z] [MAIN] UI_ACTION tap Select Xbox USB / Folder (direct UIKit UIDocumentPickerViewController [.folder])
+[2026-12-13T12:03:58.827Z] [MAIN] UIKIT_TOP_VC top=UIHostingController<ModifiedContent<LazyView<ModifiedContent<ContentView, _PreferenceWritingModifier<PreferredColorSchemeKey>>>, RootModifier>> win=402x874 key=true state=0 scenes=1
+[2026-12-13T12:03:58.834Z] [MAIN] UIKIT_PICKER_FOLDER presenting via UIHostingController<ModifiedContent<LazyView<ModifiedContent<ContentView, _PreferenceWritingModifier<PreferredColorSchemeKey>>>, RootModifier>>
+[2026-12-13T12:03:59.547Z] [MAIN] UIKIT_PICKER_FOLDER presented successfully

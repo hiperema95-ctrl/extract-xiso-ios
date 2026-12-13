@@ -11,17 +11,19 @@ on:
 jobs:
   build-unsigned-ipa:
     name: Build Extract-XISO Unsigned IPA
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen
+      - name: Configure Xcode & Tools (XcodeGen + ldid)
         run: |
-          if ! command -v xcodegen &> /dev/null; then
-            brew install xcodegen
+          if [ -d "/Applications/Xcode_16.2.app/Contents/Developer" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
           fi
+          xcodebuild -version
+          brew install xcodegen ldid
 
       - name: Generate Xcode Project
         working-directory: ios
@@ -43,9 +45,10 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM=""
 
-      - name: Package Unsigned .ipa Archive
+      - name: Ad-Hoc Sign (ldid) & Package Unsigned .ipa Archive
         working-directory: ios
         run: |
+          rm -rf Payload ExtractXISO-unsigned.ipa
           mkdir -p Payload
           APP_PATH=$(find build -name "ExtractXISO.app" -type d | head -n 1)
           if [ -z "$APP_PATH" ]; then
@@ -53,7 +56,10 @@ jobs:
             exit 1
           fi
           cp -R "$APP_PATH" Payload/ExtractXISO.app
-          zip -r9 ExtractXISO-unsigned.ipa Payload
+          rm -rf Payload/ExtractXISO.app/_CodeSignature
+          ldid -SEntitlements.plist Payload/ExtractXISO.app/ExtractXISO
+          chmod +x Payload/ExtractXISO.app/ExtractXISO
+          zip -qry ExtractXISO-unsigned.ipa Payload
           ls -lh ExtractXISO-unsigned.ipa
 
       - name: Upload Unsigned IPA Artifact
