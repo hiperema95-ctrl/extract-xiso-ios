@@ -19,8 +19,8 @@ jobs:
 
       - name: Configure Xcode & Tools (XcodeGen + ldid)
         run: |
-          if [ -d "/Applications/Xcode_16.2.app/Contents/Developer" ]; then
-            sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+          if [ -d "/Applications/Xcode_16.4.app/Contents/Developer" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
           fi
           xcodebuild -version
           brew install xcodegen ldid
