@@ -128,12 +128,54 @@ int xiso_scan_usb_god_games(
     uint32_t *out_count
 );
 
+typedef void (*xiso_god_progress_cb)(
+    const char *current_chunk,
+    uint32_t current_chunk_index,
+    uint32_t total_chunks,
+    uint64_t bytes_processed,
+    uint64_t total_bytes,
+    void *user_data
+);
+
+typedef struct {
+    bool has_svod_header;
+    bool enhanced_gdf_layout;
+    uint32_t svod_data_block_count;
+    uint32_t svod_start_data_block;
+    uint64_t vd_stream_offset;
+    uint32_t orig_root_dir_sector;
+    uint32_t final_root_dir_sector;
+    uint32_t root_dir_size;
+    int64_t gdf_to_stream_delta;
+    int64_t sector_delta_applied;
+    uint32_t rebased_dirs;
+    uint32_t rebased_entries;
+    bool validated_ok;
+    bool found_default_xex;
+    uint32_t validated_total_files;
+    uint64_t output_size_bytes;
+    char diag_summary[512];
+} xiso_god_result_t;
+
+/* Cooperative cancellation for long-running streaming conversions */
+void xiso_cancel_active_task(void);
+void xiso_reset_cancel_flag(void);
+
 /* Convert an Xbox 360 GOD / Installed Disc (.data/Data0000...) container directly to trimmed XISO */
 int xiso_convert_god_to_iso(
     const char *data_dir_path,
     const char *dest_iso_path,
     xiso_progress_cb progress_cb,
     void *user_data
+);
+
+/* Extended God2Iso-grade streaming converter with byte progress, sector rebasing, validation, and diagnostics */
+int xiso_convert_god_to_iso_ex(
+    const char *data_dir_path,
+    const char *dest_iso_path,
+    xiso_god_progress_cb progress_cb,
+    void *user_data,
+    xiso_god_result_t *out_result
 );
 
 /* Create a new XISO image from any loose game folder on USB or iPhone (-c mode) */

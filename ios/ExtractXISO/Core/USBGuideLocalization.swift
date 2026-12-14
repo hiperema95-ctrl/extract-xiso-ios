@@ -876,3 +876,349 @@ func getUSBImportStrings(for choice: String) -> USBImportL10n {
     }
 }
 
+/// Localized strings for GOD (SVOD) -> XISO streaming progress, cancel, validation badge, and source DataXXXX cleanup across all 25 languages.
+struct GodConvertL10n {
+    let convertingPrefix: String
+    let cancelButton: String
+    let cancelledStatus: String
+    let openInExtractButton: String
+    let deleteSourceButton: String
+    let deleteSourceAlertTitle: String
+    let deleteSourceAlertMessage: String
+    let deleteConfirmButton: String
+    let deletedSourceStatus: String
+    let validXisoBadge: String
+}
+
+func getGodConvertStrings(for choice: String) -> GodConvertL10n {
+    let code = resolveIOSLanguageCode(choice)
+    switch code {
+    case "it":
+        return GodConvertL10n(
+            convertingPrefix: "Conversione",
+            cancelButton: "Annulla",
+            cancelledStatus: "Conversione annullata.",
+            openInExtractButton: "Apri in Estrai XISO",
+            deleteSourceButton: "Elimina DataXXXX",
+            deleteSourceAlertTitle: "Eliminare i file sorgente GOD?",
+            deleteSourceAlertMessage: "Verranno eliminati i file Data0000... (e l'eventuale header) per liberare spazio su iPhone. Il file .iso creato verrà mantenuto.",
+            deleteConfirmButton: "Elimina",
+            deletedSourceStatus: "File sorgente DataXXXX eliminati.",
+            validXisoBadge: "XISO valida"
+        )
+    case "es":
+        return GodConvertL10n(
+            convertingPrefix: "Convirtiendo",
+            cancelButton: "Cancelar",
+            cancelledStatus: "Conversión cancelada.",
+            openInExtractButton: "Abrir en Extraer XISO",
+            deleteSourceButton: "Eliminar DataXXXX",
+            deleteSourceAlertTitle: "¿Eliminar archivos fuente GOD?",
+            deleteSourceAlertMessage: "Se eliminarán los archivos Data0000... (y el encabezado) para liberar espacio en iPhone. El archivo .iso creado se conservará.",
+            deleteConfirmButton: "Eliminar",
+            deletedSourceStatus: "Archivos fuente DataXXXX eliminados.",
+            validXisoBadge: "XISO válida"
+        )
+    case "fr":
+        return GodConvertL10n(
+            convertingPrefix: "Conversion",
+            cancelButton: "Annuler",
+            cancelledStatus: "Conversion annulée.",
+            openInExtractButton: "Ouvrir dans Extraire XISO",
+            deleteSourceButton: "Supprimer DataXXXX",
+            deleteSourceAlertTitle: "Supprimer les fichiers sources GOD ?",
+            deleteSourceAlertMessage: "Supprime les fichiers Data0000... (et l'en-tête) pour libérer de l'espace sur iPhone. Le fichier .iso créé est conservé.",
+            deleteConfirmButton: "Supprimer",
+            deletedSourceStatus: "Fichiers sources DataXXXX supprimés.",
+            validXisoBadge: "XISO valide"
+        )
+    case "de":
+        return GodConvertL10n(
+            convertingPrefix: "Konvertiere",
+            cancelButton: "Abbrechen",
+            cancelledStatus: "Konvertierung abgebrochen.",
+            openInExtractButton: "In XISO extrahieren öffnen",
+            deleteSourceButton: "DataXXXX löschen",
+            deleteSourceAlertTitle: "GOD-Quelldateien löschen?",
+            deleteSourceAlertMessage: "Entfernt die Data0000...-Dateien (und den Header), um Speicherplatz auf dem iPhone freizugeben. Die erstellte .iso bleibt erhalten.",
+            deleteConfirmButton: "Löschen",
+            deletedSourceStatus: "DataXXXX-Quelldateien gelöscht.",
+            validXisoBadge: "Gültige XISO"
+        )
+    case "pt":
+        return GodConvertL10n(
+            convertingPrefix: "Convertendo",
+            cancelButton: "Cancelar",
+            cancelledStatus: "Conversão cancelada.",
+            openInExtractButton: "Abrir em Extrair XISO",
+            deleteSourceButton: "Excluir DataXXXX",
+            deleteSourceAlertTitle: "Excluir arquivos fonte GOD?",
+            deleteSourceAlertMessage: "Remove os arquivos Data0000... (e o cabeçalho) para liberar espaço no iPhone. O arquivo .iso criado será mantido.",
+            deleteConfirmButton: "Excluir",
+            deletedSourceStatus: "Arquivos fonte DataXXXX excluídos.",
+            validXisoBadge: "XISO válida"
+        )
+    case "ru":
+        return GodConvertL10n(
+            convertingPrefix: "Конвертация",
+            cancelButton: "Отмена",
+            cancelledStatus: "Конвертация отменена.",
+            openInExtractButton: "Открыть в Извлечь XISO",
+            deleteSourceButton: "Удалить DataXXXX",
+            deleteSourceAlertTitle: "Удалить исходные файлы GOD?",
+            deleteSourceAlertMessage: "Файлы Data0000... (и заголовок) будут удалены для освобождения места на iPhone. Созданный .iso сохранится.",
+            deleteConfirmButton: "Удалить",
+            deletedSourceStatus: "Исходные файлы DataXXXX удалены.",
+            validXisoBadge: "Валидный XISO"
+        )
+    case "ja":
+        return GodConvertL10n(
+            convertingPrefix: "変換中",
+            cancelButton: "キャンセル",
+            cancelledStatus: "変換をキャンセルしました。",
+            openInExtractButton: "XISO展開で開く",
+            deleteSourceButton: "DataXXXXを削除",
+            deleteSourceAlertTitle: "元のGODファイルを削除しますか？",
+            deleteSourceAlertMessage: "iPhoneの容量を空けるためData0000...ファイルとヘッダーを削除します。作成された.isoは保持されます。",
+            deleteConfirmButton: "削除",
+            deletedSourceStatus: "元のDataXXXXファイルを削除しました。",
+            validXisoBadge: "有効なXISO"
+        )
+    case "zh-Hans":
+        return GodConvertL10n(
+            convertingPrefix: "正在转换",
+            cancelButton: "取消",
+            cancelledStatus: "已取消转换。",
+            openInExtractButton: "在提取 XISO 中打开",
+            deleteSourceButton: "删除 DataXXXX",
+            deleteSourceAlertTitle: "删除原始 GOD 文件？",
+            deleteSourceAlertMessage: "将删除 Data0000... 文件和头文件以释放 iPhone 存储空间，已生成的 .iso 文件会保留。",
+            deleteConfirmButton: "删除",
+            deletedSourceStatus: "已删除原始 DataXXXX 文件。",
+            validXisoBadge: "有效 XISO"
+        )
+    case "zh-Hant":
+        return GodConvertL10n(
+            convertingPrefix: "正在轉換",
+            cancelButton: "取消",
+            cancelledStatus: "已取消轉換。",
+            openInExtractButton: "在解壓 XISO 中開啟",
+            deleteSourceButton: "刪除 DataXXXX",
+            deleteSourceAlertTitle: "刪除原始 GOD 檔案？",
+            deleteSourceAlertMessage: "將刪除 Data0000... 與標頭檔以釋放 iPhone 儲存空間，已建立的 .iso 檔案會保留。",
+            deleteConfirmButton: "刪除",
+            deletedSourceStatus: "已刪除原始 DataXXXX 檔案。",
+            validXisoBadge: "有效 XISO"
+        )
+    case "ko":
+        return GodConvertL10n(
+            convertingPrefix: "변환 중",
+            cancelButton: "취소",
+            cancelledStatus: "변환이 취소되었습니다.",
+            openInExtractButton: "XISO 추출에서 열기",
+            deleteSourceButton: "DataXXXX 삭제",
+            deleteSourceAlertTitle: "원본 GOD 파일을 삭제할까요?",
+            deleteSourceAlertMessage: "iPhone 저장 공간을 확보하기 위해 Data0000... 파일과 헤더를 삭제합니다. 생성된 .iso 파일은 유지됩니다.",
+            deleteConfirmButton: "삭제",
+            deletedSourceStatus: "원본 DataXXXX 파일이 삭제되었습니다.",
+            validXisoBadge: "유효한 XISO"
+        )
+    case "ar":
+        return GodConvertL10n(
+            convertingPrefix: "جاري التحويل",
+            cancelButton: "إلغاء",
+            cancelledStatus: "تم إلغاء التحويل.",
+            openInExtractButton: "فتح في استخراج XISO",
+            deleteSourceButton: "حذف DataXXXX",
+            deleteSourceAlertTitle: "حذف ملفات GOD الأصلية؟",
+            deleteSourceAlertMessage: "سيتم حذف ملفات Data0000... لتوفير مساحة على iPhone، مع الإبقاء على ملف .iso الجديد.",
+            deleteConfirmButton: "حذف",
+            deletedSourceStatus: "تم حذف ملفات DataXXXX الأصلية.",
+            validXisoBadge: "XISO صالح"
+        )
+    case "hi":
+        return GodConvertL10n(
+            convertingPrefix: "कन्वर्ट हो रहा है",
+            cancelButton: "रद्द करें",
+            cancelledStatus: "रूपांतरण रद्द किया गया।",
+            openInExtractButton: "XISO निकालें में खोलें",
+            deleteSourceButton: "DataXXXX हटाएँ",
+            deleteSourceAlertTitle: "स्रोत GOD फ़ाइलें हटाएँ?",
+            deleteSourceAlertMessage: "iPhone पर जगह खाली करने के लिए Data0000... फ़ाइलें हटा दी जाएँगी। नई .iso फ़ाइल सुरक्षित रहेगी।",
+            deleteConfirmButton: "हटाएँ",
+            deletedSourceStatus: "स्रोत DataXXXX फ़ाइलें हटा दी गईं।",
+            validXisoBadge: "मान्य XISO"
+        )
+    case "tr":
+        return GodConvertL10n(
+            convertingPrefix: "Dönüştürülüyor",
+            cancelButton: "İptal",
+            cancelledStatus: "Dönüştürme iptal edildi.",
+            openInExtractButton: "XISO Çıkar'da Aç",
+            deleteSourceButton: "DataXXXX Sil",
+            deleteSourceAlertTitle: "Kaynak GOD dosyaları silinsin mi?",
+            deleteSourceAlertMessage: "iPhone'da yer açmak için Data0000... dosyaları (ve başlık) silinir. Oluşturulan .iso korunur.",
+            deleteConfirmButton: "Sil",
+            deletedSourceStatus: "Kaynak DataXXXX dosyaları silindi.",
+            validXisoBadge: "Geçerli XISO"
+        )
+    case "nl":
+        return GodConvertL10n(
+            convertingPrefix: "Converteren",
+            cancelButton: "Annuleer",
+            cancelledStatus: "Conversie geannuleerd.",
+            openInExtractButton: "Open in XISO uitpakken",
+            deleteSourceButton: "Verwijder DataXXXX",
+            deleteSourceAlertTitle: "GOD-bronbestanden verwijderen?",
+            deleteSourceAlertMessage: "Verwijdert de Data0000...-bestanden (en header) om opslagruimte op iPhone vrij te maken. Het gemaakte .iso-bestand blijft behouden.",
+            deleteConfirmButton: "Verwijder",
+            deletedSourceStatus: "DataXXXX-bronbestanden verwijderd.",
+            validXisoBadge: "Geldige XISO"
+        )
+    case "pl":
+        return GodConvertL10n(
+            convertingPrefix: "Konwertowanie",
+            cancelButton: "Anuluj",
+            cancelledStatus: "Konwersja anulowana.",
+            openInExtractButton: "Otwórz w Wypakuj XISO",
+            deleteSourceButton: "Usuń DataXXXX",
+            deleteSourceAlertTitle: "Usunąć pliki źródłowe GOD?",
+            deleteSourceAlertMessage: "Usuwa pliki Data0000... (i nagłówek), aby zwolnić miejsce na iPhonie. Utworzony plik .iso zostanie zachowany.",
+            deleteConfirmButton: "Usuń",
+            deletedSourceStatus: "Usunięto pliki źródłowe DataXXXX.",
+            validXisoBadge: "Poprawny XISO"
+        )
+    case "sv":
+        return GodConvertL10n(
+            convertingPrefix: "Konverterar",
+            cancelButton: "Avbryt",
+            cancelledStatus: "Konvertering avbruten.",
+            openInExtractButton: "Öppna i Extrahera XISO",
+            deleteSourceButton: "Radera DataXXXX",
+            deleteSourceAlertTitle: "Radera GOD-källfiler?",
+            deleteSourceAlertMessage: "Tar bort Data0000...-filerna (och rubrikfilen) för att frigöra utrymme på iPhone. Den skapade .iso-filen sparas.",
+            deleteConfirmButton: "Radera",
+            deletedSourceStatus: "DataXXXX-källfiler raderade.",
+            validXisoBadge: "Giltig XISO"
+        )
+    case "uk":
+        return GodConvertL10n(
+            convertingPrefix: "Конвертація",
+            cancelButton: "Скасувати",
+            cancelledStatus: "Конвертацію скасовано.",
+            openInExtractButton: "Відкрити у Витягти XISO",
+            deleteSourceButton: "Видалити DataXXXX",
+            deleteSourceAlertTitle: "Видалити вихідні файли GOD?",
+            deleteSourceAlertMessage: "Файли Data0000... (і заголовок) буде видалено для звільнення місця на iPhone. Створений .iso збережеться.",
+            deleteConfirmButton: "Видалити",
+            deletedSourceStatus: "Вихідні файли DataXXXX видалено.",
+            validXisoBadge: "Валідний XISO"
+        )
+    case "vi":
+        return GodConvertL10n(
+            convertingPrefix: "Đang chuyển đổi",
+            cancelButton: "Hủy",
+            cancelledStatus: "Đã hủy chuyển đổi.",
+            openInExtractButton: "Mở trong Giải nén XISO",
+            deleteSourceButton: "Xóa DataXXXX",
+            deleteSourceAlertTitle: "Xóa tệp nguồn GOD?",
+            deleteSourceAlertMessage: "Xóa các tệp Data0000... (và tệp header) để giải phóng dung lượng iPhone. Tệp .iso mới vẫn được giữ lại.",
+            deleteConfirmButton: "Xóa",
+            deletedSourceStatus: "Đã xóa tệp nguồn DataXXXX.",
+            validXisoBadge: "XISO hợp lệ"
+        )
+    case "th":
+        return GodConvertL10n(
+            convertingPrefix: "กำลังแปลง",
+            cancelButton: "ยกเลิก",
+            cancelledStatus: "ยกเลิกการแปลงแล้ว",
+            openInExtractButton: "เปิดในแตกไฟล์ XISO",
+            deleteSourceButton: "ลบ DataXXXX",
+            deleteSourceAlertTitle: "ลบไฟล์ต้นฉบับ GOD หรือไม่?",
+            deleteSourceAlertMessage: "ลบไฟล์ Data0000... (และไฟล์ส่วนหัว) เพื่อเพิ่มพื้นที่ว่างบน iPhone โดยไฟล์ .iso ที่สร้างจะยังคงอยู่",
+            deleteConfirmButton: "ลบ",
+            deletedSourceStatus: "ลบไฟล์ต้นฉบับ DataXXXX แล้ว",
+            validXisoBadge: "XISO ถูกต้อง"
+        )
+    case "id":
+        return GodConvertL10n(
+            convertingPrefix: "Mengonversi",
+            cancelButton: "Batal",
+            cancelledStatus: "Konversi dibatalkan.",
+            openInExtractButton: "Buka di Ekstrak XISO",
+            deleteSourceButton: "Hapus DataXXXX",
+            deleteSourceAlertTitle: "Hapus file sumber GOD?",
+            deleteSourceAlertMessage: "Menghapus file Data0000... (dan header) untuk mengosongkan ruang iPhone. File .iso yang dibuat tetap disimpan.",
+            deleteConfirmButton: "Hapus",
+            deletedSourceStatus: "File sumber DataXXXX dihapus.",
+            validXisoBadge: "XISO valid"
+        )
+    case "cs":
+        return GodConvertL10n(
+            convertingPrefix: "Převod",
+            cancelButton: "Zrušit",
+            cancelledStatus: "Převod zrušen.",
+            openInExtractButton: "Otevřít v Extrahovat XISO",
+            deleteSourceButton: "Smazat DataXXXX",
+            deleteSourceAlertTitle: "Smazat zdrojové soubory GOD?",
+            deleteSourceAlertMessage: "Odebere soubory Data0000... (a hlavičku) pro uvolnění místa na iPhonu. Vytvořený soubor .iso zůstane.",
+            deleteConfirmButton: "Smazat",
+            deletedSourceStatus: "Zdrojové soubory DataXXXX smazány.",
+            validXisoBadge: "Platné XISO"
+        )
+    case "el":
+        return GodConvertL10n(
+            convertingPrefix: "Μετατροπή",
+            cancelButton: "Ακύρωση",
+            cancelledStatus: "Η μετατροπή ακυρώθηκε.",
+            openInExtractButton: "Άνοιγμα σε Εξαγωγή XISO",
+            deleteSourceButton: "Διαγραφή DataXXXX",
+            deleteSourceAlertTitle: "Διαγραφή αρχείων πηγής GOD;",
+            deleteSourceAlertMessage: "Διαγράφει τα Data0000... (και την κεφαλίδα) για εξοικονόμηση χώρου στο iPhone. Το νέο .iso διατηρείται.",
+            deleteConfirmButton: "Διαγραφή",
+            deletedSourceStatus: "Τα αρχεία DataXXXX διαγράφηκαν.",
+            validXisoBadge: "Έγκυρο XISO"
+        )
+    case "ro":
+        return GodConvertL10n(
+            convertingPrefix: "Se convertește",
+            cancelButton: "Anulează",
+            cancelledStatus: "Conversie anulată.",
+            openInExtractButton: "Deschide în Extrage XISO",
+            deleteSourceButton: "Șterge DataXXXX",
+            deleteSourceAlertTitle: "Ștergi fișierele sursă GOD?",
+            deleteSourceAlertMessage: "Șterge fișierele Data0000... (și header-ul) pentru a elibera spațiu pe iPhone. Fișierul .iso creat rămâne.",
+            deleteConfirmButton: "Șterge",
+            deletedSourceStatus: "Fișierele sursă DataXXXX au fost șterse.",
+            validXisoBadge: "XISO valid"
+        )
+    case "hu":
+        return GodConvertL10n(
+            convertingPrefix: "Konvertálás",
+            cancelButton: "Mégse",
+            cancelledStatus: "Konvertálás megszakítva.",
+            openInExtractButton: "Megnyitás XISO kibontásban",
+            deleteSourceButton: "DataXXXX törlése",
+            deleteSourceAlertTitle: "Törlöd a forrás GOD fájlokat?",
+            deleteSourceAlertMessage: "Törli a Data0000... fájlokat (és a fejlécet) a tárhely felszabadításához iPhone-on. Az új .iso fájl megmarad.",
+            deleteConfirmButton: "Törlés",
+            deletedSourceStatus: "DataXXXX forrásfájlok törölve.",
+            validXisoBadge: "Érvényes XISO"
+        )
+    default: // English
+        return GodConvertL10n(
+            convertingPrefix: "Converting",
+            cancelButton: "Cancel",
+            cancelledStatus: "Conversion cancelled.",
+            openInExtractButton: "Open in Extract XISO",
+            deleteSourceButton: "Delete DataXXXX",
+            deleteSourceAlertTitle: "Delete Source GOD Files?",
+            deleteSourceAlertMessage: "Removes the Data0000... files (and companion header) to free storage on your iPhone. The created .iso file will be kept.",
+            deleteConfirmButton: "Delete",
+            deletedSourceStatus: "Source DataXXXX files deleted.",
+            validXisoBadge: "Valid XISO"
+        )
+    }
+}
+
+

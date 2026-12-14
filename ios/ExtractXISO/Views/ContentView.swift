@@ -1371,11 +1371,19 @@ final class NativeFilesPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptive
 // MARK: - C Progress Bridge
 
 private var activeProgressBridge: ((String, UInt32, UInt32) -> Void)?
+private var activeGodProgressBridge: ((String, UInt32, UInt32, UInt64, UInt64) -> Void)?
 
 private let cProgressCallback: xiso_progress_cb = { currentFilePtr, processed, total, _ in
     let fileStr = currentFilePtr != nil ? String(cString: currentFilePtr!) : ""
     DispatchQueue.main.async {
         activeProgressBridge?(fileStr, processed, total)
+    }
+}
+
+private let cGodProgressCallback: xiso_god_progress_cb = { chunkPtr, idx, totalChunks, bytesDone, totalBytes, _ in
+    let chunkStr = chunkPtr != nil ? String(cString: chunkPtr!) : ""
+    DispatchQueue.main.async {
+        activeGodProgressBridge?(chunkStr, idx, totalChunks, bytesDone, totalBytes)
     }
 }
 
@@ -1416,8 +1424,14 @@ final class XISOViewModel: ObservableObject {
     @Published var usbTaskLabel: String = ""
     @Published var usbTaskProcessed: UInt32 = 0
     @Published var usbTaskTotal: UInt32 = 0
+    @Published var usbBytesProcessed: UInt64 = 0
+    @Published var usbTotalBytes: UInt64 = 0
+    @Published var usbTaskIsCancellable: Bool = false
     @Published var lastUSBSavedURL: URL?
     @Published var lastUSBSavedIsISO: Bool = false
+    @Published var lastGodValidationSummary: String = ""
+    @Published var lastConvertedGodSourceDir: String?
+    @Published var lastConvertedGodHeaderPath: String?
     @Published var usbStatusMessage: String = ""
     @Published var localDocumentsFolders: [LocalDocumentsFolder] = []
 
@@ -1933,67 +1947,210 @@ final class XISOViewModel: ObservableObject {
         }
     }
 
-    // Convert a specific Xbox 360 GOD (.data/Data0000...) folder into a trimmed XISO on iPhone
-    func convertGodDirToXISO(dataDirPath: String, suggestedTitle: String, chunkCount: UInt32, savedLabel: String) {
+    func cancelActiveUSBTask() {
+        XISOLogger.shared.logSync("USB_TASK_CANCEL requested by user")
+        xiso_cancel_active_task()
+    }
+
+    func deleteLastConvertedGodSource(deletedStatus: String) {
+        guard let dataDir = lastConvertedGodSourceDir else { return }
+        let headerPath = lastConvertedGodHeaderPath
+        let fm = FileManager.default
+        var deletedCount = 0
+        do {
+            if fm.fileExists(atPath: dataDir) {
+                try fm.removeItem(atPath: dataDir)
+                deletedCount += 1
+            }
+            if let hdr = headerPath, fm.fileExists(atPath: hdr) {
+                try? fm.removeItem(atPath: hdr)
+                deletedCount += 1
+            }
+            XISOLogger.shared.logSync("USB_GOD_CLEANUP deleted=\(deletedCount) dataDir=\(dataDir) hdr=\(headerPath ?? "none")")
+            lastConvertedGodSourceDir = nil
+            lastConvertedGodHeaderPath = nil
+            usbStatusMessage = deletedStatus
+            if currentUSBPath == dataDir || currentUSBPath.hasPrefix(dataDir + "/") {
+                if canGoUpInUSB {
+                    navigateUSBUp()
+                } else {
+                    navigateUSB(to: currentUSBPath)
+                }
+            } else if !currentUSBPath.isEmpty {
+                navigateUSB(to: currentUSBPath)
+            }
+            refreshLocalDocumentsFolders()
+        } catch {
+            XISOLogger.shared.logSync("USB_GOD_CLEANUP ERROR=\(error.localizedDescription)")
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // Convert a specific Xbox 360 GOD (.data/Data0000...) folder into a pure, rebased, validated XISO on iPhone
+    func convertGodDirToXISO(
+        dataDirPath: String,
+        suggestedTitle: String,
+        chunkCount: UInt32,
+        savedLabel: String,
+        cancelledLabel: String = "Conversion cancelled.",
+        validBadge: String = "Valid XISO"
+    ) {
         guard !isUSBTaskBusy else { return }
         isUSBTaskBusy = true
+        usbTaskIsCancellable = true
         errorMessage = ""
         usbStatusMessage = ""
         lastUSBSavedURL = nil
+        lastGodValidationSummary = ""
+        lastConvertedGodSourceDir = nil
+        lastConvertedGodHeaderPath = nil
         usbTaskLabel = "Data0000"
         usbTaskProcessed = 0
         usbTaskTotal = max(1, chunkCount)
+        usbBytesProcessed = 0
+        usbTotalBytes = 0
 
-        let safeBase = Self.sanitizeFilename(suggestedTitle)
+        let safeBase = Self.sanitizeFilename(suggestedTitle.isEmpty ? "Xbox360Game" : suggestedTitle)
         let fileName = "\(safeBase).xiso.iso"
         let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let destURL = docsDir.appendingPathComponent(fileName)
         try? FileManager.default.removeItem(at: destURL)
 
-        activeProgressBridge = { [weak self] chunkName, proc, tot in
+        var siblingHeader: String? = nil
+        if dataDirPath.lowercased().hasSuffix(".data") {
+            let candidate = String(dataDirPath.dropLast(5))
+            if FileManager.default.fileExists(atPath: candidate) {
+                siblingHeader = candidate
+            }
+        }
+
+        xiso_reset_cancel_flag()
+        activeGodProgressBridge = { [weak self] chunkName, proc, tot, bytesDone, totalBytes in
             self?.usbTaskLabel = chunkName
             self?.usbTaskProcessed = proc
-            self?.usbTaskTotal = tot
+            self?.usbTaskTotal = max(1, tot)
+            self?.usbBytesProcessed = bytesDone
+            self?.usbTotalBytes = totalBytes
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
-            XISOLogger.shared.log("USB_GOD_TO_XISO start src=\(dataDirPath) dst=\(destURL.path)")
-            let res = xiso_convert_god_to_iso(dataDirPath, destURL.path, cProgressCallback, nil)
-            XISOLogger.shared.log("USB_GOD_TO_XISO done rc=\(res)")
+            XISOLogger.shared.logSync("USB_GOD_TO_XISO start src=\(dataDirPath) dst=\(destURL.path)")
+            var godResult = xiso_god_result_t()
+            let res = xiso_convert_god_to_iso_ex(dataDirPath, destURL.path, cGodProgressCallback, nil, &godResult)
+            let diagStr: String = withUnsafePointer(to: godResult.diag_summary) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: 512) { String(cString: $0) }
+            }
+            XISOLogger.shared.logSync("USB_GOD_TO_XISO done rc=\(res) \(diagStr)")
+
             DispatchQueue.main.async {
-                activeProgressBridge = nil
+                activeGodProgressBridge = nil
                 self.isUSBTaskBusy = false
+                self.usbTaskIsCancellable = false
                 if res == 0 {
                     self.lastUSBSavedURL = destURL
                     self.lastUSBSavedIsISO = true
                     self.exportURL = destURL
+                    self.lastConvertedGodSourceDir = dataDirPath
+                    self.lastConvertedGodHeaderPath = siblingHeader
+                    let xexPart = godResult.found_default_xex ? " · default.xex" : ""
+                    self.lastGodValidationSummary = "\(validBadge) · \(godResult.validated_total_files) files\(xexPart)"
                     self.usbStatusMessage = "\(savedLabel): Extract-XISO/\(fileName)"
+                    self.refreshLocalDocumentsFolders()
+                } else if res == -99 {
+                    self.usbStatusMessage = cancelledLabel
                 } else {
-                    self.errorMessage = "Error creating XISO for \(suggestedTitle) (code \(res))."
+                    let detail: String
+                    if res == -10 {
+                        detail = "MICROSOFT*XBOX*MEDIA signature not found (code -10)."
+                    } else if res == -13 {
+                        detail = "XISO validation failed after conversion (code -13)."
+                    } else {
+                        detail = "Error converting GOD to XISO for \(suggestedTitle) (code \(res))."
+                    }
+                    self.errorMessage = detail
                 }
             }
         }
     }
 
-    // Create a new XISO (-c) from ANY folder the user navigated into
-    func createXISOFromCurrentUSBFolder(savedLabel: String) {
+    // Create a new XISO from the current USB/local folder: auto-detects GOD (SVOD) packages inside .data/, 00007000/, or TitleID/ before falling back to loose folder (-c)
+    func createXISOFromCurrentUSBFolder(
+        savedLabel: String,
+        cancelledLabel: String = "Conversion cancelled.",
+        validBadge: String = "Valid XISO"
+    ) {
         guard !isUSBTaskBusy, !currentUSBPath.isEmpty else { return }
 
-        // If user is currently inside a .data folder containing Data0000, use SVOD->XISO converter!
+        // 1. User is directly inside a .data folder containing Data0000..DataXXXX
         if currentUSBFolderHasData0000 {
             let folderName = URL(fileURLWithPath: currentUSBPath).deletingPathExtension().lastPathComponent
             let chunks = UInt32(usbItems.filter { !$0.isDirectory && $0.name.lowercased().hasPrefix("data") }.count)
-            convertGodDirToXISO(dataDirPath: currentUSBPath, suggestedTitle: folderName, chunkCount: max(1, chunks), savedLabel: savedLabel)
+            convertGodDirToXISO(
+                dataDirPath: currentUSBPath,
+                suggestedTitle: folderName,
+                chunkCount: max(1, chunks),
+                savedLabel: savedLabel,
+                cancelledLabel: cancelledLabel,
+                validBadge: validBadge
+            )
             return
         }
 
+        // 2. Current folder directly contains a GOD package (e.g. user is inside 00007000/)
+        if let godItem = usbItems.first(where: { $0.canConvertToXISO && !$0.displayTitle.isEmpty }) ??
+            usbItems.first(where: { $0.canConvertToXISO }) {
+            let title = godItem.displayTitle.isEmpty ? URL(fileURLWithPath: godItem.godDataPath).deletingPathExtension().lastPathComponent : godItem.displayTitle
+            convertGodDirToXISO(
+                dataDirPath: godItem.godDataPath,
+                suggestedTitle: title,
+                chunkCount: max(1, godItem.godChunkCount),
+                savedLabel: savedLabel,
+                cancelledLabel: cancelledLabel,
+                validBadge: validBadge
+            )
+            return
+        }
+
+        // 3. Nested GOD package under current folder (e.g. user is inside <TitleID>/ which contains 00007000/<hash>.data)
+        var scannedGames = [xiso_god_entry_t](repeating: xiso_god_entry_t(), count: 16)
+        var scannedCount: UInt32 = 0
+        let scanRc = xiso_scan_usb_god_games(currentUSBPath, &scannedGames, 16, &scannedCount)
+        if scanRc == 0 && scannedCount > 0 {
+            let g = scannedGames[0]
+            let dataPath: String = withUnsafePointer(to: g.data_dir_path) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) }
+            }
+            let titleStr: String = withUnsafePointer(to: g.title_name) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: 128) { String(cString: $0) }
+            }
+            if !dataPath.isEmpty {
+                let fallbackTitle = URL(fileURLWithPath: dataPath).deletingPathExtension().lastPathComponent
+                convertGodDirToXISO(
+                    dataDirPath: dataPath,
+                    suggestedTitle: titleStr.isEmpty ? fallbackTitle : titleStr,
+                    chunkCount: max(1, g.chunk_count),
+                    savedLabel: savedLabel,
+                    cancelledLabel: cancelledLabel,
+                    validBadge: validBadge
+                )
+                return
+            }
+        }
+
+        // 4. Genuine loose extracted Xbox game folder (-c mode)
         isUSBTaskBusy = true
+        usbTaskIsCancellable = false
         errorMessage = ""
         usbStatusMessage = ""
         lastUSBSavedURL = nil
+        lastGodValidationSummary = ""
+        lastConvertedGodSourceDir = nil
+        lastConvertedGodHeaderPath = nil
         usbTaskLabel = "..."
         usbTaskProcessed = 0
         usbTaskTotal = UInt32(max(1, usbItems.count))
+        usbBytesProcessed = 0
+        usbTotalBytes = 0
 
         let folderName = Self.sanitizeFilename(URL(fileURLWithPath: currentUSBPath).lastPathComponent)
         let fileName = "\(folderName).xiso.iso"
@@ -2010,9 +2167,9 @@ final class XISOViewModel: ObservableObject {
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
-            XISOLogger.shared.log("USB_FOLDER_TO_XISO start src=\(srcPath) dst=\(destURL.path) patch=\(patch)")
+            XISOLogger.shared.logSync("USB_FOLDER_TO_XISO start src=\(srcPath) dst=\(destURL.path) patch=\(patch)")
             let res = xiso_create_from_folder(srcPath, destURL.path, patch, cProgressCallback, nil)
-            XISOLogger.shared.log("USB_FOLDER_TO_XISO done rc=\(res)")
+            XISOLogger.shared.logSync("USB_FOLDER_TO_XISO done rc=\(res)")
             DispatchQueue.main.async {
                 activeProgressBridge = nil
                 self.isUSBTaskBusy = false
@@ -2021,6 +2178,7 @@ final class XISOViewModel: ObservableObject {
                     self.lastUSBSavedIsISO = true
                     self.exportURL = destURL
                     self.usbStatusMessage = "\(savedLabel): Extract-XISO/\(fileName)"
+                    self.refreshLocalDocumentsFolders()
                 } else {
                     self.errorMessage = "Error creating XISO from folder (code \(res))."
                 }
@@ -2032,12 +2190,18 @@ final class XISOViewModel: ObservableObject {
     func downloadUSBItemToiPhone(srcPath: String, displayName: String, savedLabel: String) {
         guard !isUSBTaskBusy else { return }
         isUSBTaskBusy = true
+        usbTaskIsCancellable = false
         errorMessage = ""
         usbStatusMessage = ""
         lastUSBSavedURL = nil
+        lastGodValidationSummary = ""
+        lastConvertedGodSourceDir = nil
+        lastConvertedGodHeaderPath = nil
         usbTaskLabel = displayName
         usbTaskProcessed = 0
         usbTaskTotal = 1
+        usbBytesProcessed = 0
+        usbTotalBytes = 0
 
         let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let downloadsDir = docsDir.appendingPathComponent("USB_Downloads")
@@ -2173,11 +2337,17 @@ final class XISOViewModel: ObservableObject {
     func importZipFolder(from zipURL: URL, extractingLabel: String) {
         guard !isUSBTaskBusy else { return }
         isUSBTaskBusy = true
+        usbTaskIsCancellable = false
         errorMessage = ""
         usbStatusMessage = extractingLabel
+        lastGodValidationSummary = ""
+        lastConvertedGodSourceDir = nil
+        lastConvertedGodHeaderPath = nil
         usbTaskLabel = zipURL.lastPathComponent
         usbTaskProcessed = 0
         usbTaskTotal = 1
+        usbBytesProcessed = 0
+        usbTotalBytes = 0
 
         let fm = FileManager.default
         let docsDir = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -2801,6 +2971,7 @@ struct ContentView: View {
     @AppStorage("extract_xiso_language") private var selectedLanguage: String = "system"
     @State private var activeTab: MainAppTab = .extract
     @State private var activeModalSheet: ActiveModalSheet?
+    @State private var showDeleteSourceAlert: Bool = false
 
     private let xboxGreen = Color(red: 0.063, green: 0.486, blue: 0.063)
     private let darkBg = Color(red: 0.035, green: 0.051, blue: 0.086)
@@ -2816,6 +2987,10 @@ struct ContentView: View {
 
     private var usbImportL10n: USBImportL10n {
         getUSBImportStrings(for: selectedLanguage)
+    }
+
+    private var godL10n: GodConvertL10n {
+        getGodConvertStrings(for: selectedLanguage)
     }
 
     var body: some View {
@@ -2846,6 +3021,14 @@ struct ContentView: View {
                     }
                 )
             }
+        }
+        .alert(godL10n.deleteSourceAlertTitle, isPresented: $showDeleteSourceAlert) {
+            Button(godL10n.deleteConfirmButton, role: .destructive) {
+                vm.deleteLastConvertedGodSource(deletedStatus: godL10n.deletedSourceStatus)
+            }
+            Button(godL10n.cancelButton, role: .cancel) {}
+        } message: {
+            Text(godL10n.deleteSourceAlertMessage)
         }
         .onAppear {
             vm.refreshLocalDocumentsFolders()
@@ -3268,40 +3451,117 @@ struct ContentView: View {
                     .background(Color.black.opacity(0.25))
                 }
 
-                // Active USB Task Progress Bar (XISO conversion or DLC/File download)
+                // Active USB Task Progress Bar (GOD->XISO streaming conversion or DLC/File download)
                 if vm.isUSBTaskBusy {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(vm.usbTaskLabel)
-                                .font(.caption.monospaced())
-                                .foregroundColor(.green)
-                                .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(
+                                vm.usbTotalBytes > 0
+                                    ? "\(godL10n.convertingPrefix) \(vm.usbTaskLabel) (\(vm.usbTaskProcessed)/\(max(1, vm.usbTaskTotal)))"
+                                    : vm.usbTaskLabel
+                            )
+                            .font(.caption.monospaced().weight(.semibold))
+                            .foregroundColor(.green)
+                            .lineLimit(1)
                             Spacer()
-                            Text("\(vm.usbTaskProcessed) / \(vm.usbTaskTotal)")
-                                .font(.caption.monospaced())
-                                .foregroundColor(.white)
+                            if vm.usbTotalBytes > 0 {
+                                let pct = min(100, Int((Double(vm.usbBytesProcessed) / Double(max(1, vm.usbTotalBytes))) * 100.0))
+                                Text("\(pct)%")
+                                    .font(.caption.monospaced().bold())
+                                    .foregroundColor(.white)
+                            } else {
+                                Text("\(vm.usbTaskProcessed) / \(max(1, vm.usbTaskTotal))")
+                                    .font(.caption.monospaced())
+                                    .foregroundColor(.white)
+                            }
                         }
-                        ProgressView(
-                            value: Double(vm.usbTaskProcessed),
-                            total: Double(max(1, vm.usbTaskTotal))
-                        )
-                        .tint(.green)
+
+                        if vm.usbTotalBytes > 0 {
+                            ProgressView(
+                                value: Double(min(vm.usbBytesProcessed, vm.usbTotalBytes)),
+                                total: Double(max(1, vm.usbTotalBytes))
+                            )
+                            .tint(.green)
+                        } else {
+                            ProgressView(
+                                value: Double(vm.usbTaskProcessed),
+                                total: Double(max(1, vm.usbTaskTotal))
+                            )
+                            .tint(.green)
+                        }
+
+                        HStack {
+                            if vm.usbTotalBytes > 0 {
+                                let doneStr = ByteCountFormatter.string(fromByteCount: Int64(vm.usbBytesProcessed), countStyle: .file)
+                                let totStr = ByteCountFormatter.string(fromByteCount: Int64(vm.usbTotalBytes), countStyle: .file)
+                                Text("\(doneStr) / \(totStr)")
+                                    .font(.caption2.monospaced())
+                                    .foregroundColor(.gray)
+                            }
+                            Spacer()
+                            if vm.usbTaskIsCancellable {
+                                Button {
+                                    vm.cancelActiveUSBTask()
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "xmark.circle.fill")
+                                        Text(godL10n.cancelButton)
+                                            .fontWeight(.semibold)
+                                    }
+                                    .font(.caption2)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color.red.opacity(0.25))
+                                    .foregroundColor(.red)
+                                    .cornerRadius(7)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                     .padding(12)
                     .background(Color.black.opacity(0.45))
                 }
 
-                // Saved File / XISO Banner
+                // Saved File / Validated XISO Banner
                 if let savedURL = vm.lastUSBSavedURL, !vm.isUSBTaskBusy {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(.green)
-                            Text(vm.usbStatusMessage)
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(.white)
-                                .lineLimit(2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(vm.usbStatusMessage)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(2)
+                                if !vm.lastGodValidationSummary.isEmpty {
+                                    Text(vm.lastGodValidationSummary)
+                                        .font(.caption2.monospaced())
+                                        .foregroundColor(.green)
+                                        .lineLimit(1)
+                                }
+                            }
                         }
+
+                        if vm.lastUSBSavedIsISO {
+                            Button {
+                                activeTab = .extract
+                                vm.loadISO(from: savedURL, readingLabel: l10n.readingStatus)
+                            } label: {
+                                HStack {
+                                    Image(systemName: "opticaldisc.fill")
+                                    Text(godL10n.openInExtractButton)
+                                        .fontWeight(.bold)
+                                }
+                                .font(.caption)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(xboxGreen)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                            }
+                        }
+
                         HStack(spacing: 10) {
                             Button {
                                 vm.exportURL = savedURL
@@ -3315,26 +3575,26 @@ struct ContentView: View {
                                 .font(.caption)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 9)
-                                .background(xboxGreen)
+                                .background(vm.lastUSBSavedIsISO ? Color.white.opacity(0.12) : xboxGreen)
                                 .foregroundColor(.white)
                                 .cornerRadius(10)
                             }
 
-                            if vm.lastUSBSavedIsISO {
+                            if vm.lastConvertedGodSourceDir != nil {
                                 Button {
-                                    activeTab = .extract
-                                    vm.loadISO(from: savedURL, readingLabel: l10n.readingStatus)
+                                    showDeleteSourceAlert = true
                                 } label: {
-                                    HStack {
-                                        Image(systemName: "opticaldisc")
-                                        Text(l10n.openCreatedIsoButton)
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "trash.fill")
+                                        Text(godL10n.deleteSourceButton)
                                             .fontWeight(.semibold)
+                                            .lineLimit(1)
                                     }
                                     .font(.caption)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 9)
-                                    .background(Color.white.opacity(0.12))
-                                    .foregroundColor(.white)
+                                    .background(Color.red.opacity(0.22))
+                                    .foregroundColor(.red)
                                     .cornerRadius(10)
                                 }
                             }
@@ -3397,10 +3657,14 @@ struct ContentView: View {
                             .disabled(vm.isUSBTaskBusy)
                         }
 
-                        // Allow making XISO from current folder when it's a .data SVOD folder or loose game folder (not DLC/System)
-                        if vm.currentUSBFolderHasData0000 || !vm.currentUSBFolderIsDLCOrSystem {
+                        // Allow making XISO from current folder when it's a .data SVOD folder, contains GOD (.data/00007000), or loose game folder (not DLC/System)
+                        if vm.currentUSBFolderHasData0000 || vm.usbItems.contains(where: { $0.canConvertToXISO }) || !vm.currentUSBFolderIsDLCOrSystem {
                             Button {
-                                vm.createXISOFromCurrentUSBFolder(savedLabel: l10n.savedOnIphoneLabel)
+                                vm.createXISOFromCurrentUSBFolder(
+                                    savedLabel: l10n.savedOnIphoneLabel,
+                                    cancelledLabel: godL10n.cancelledStatus,
+                                    validBadge: godL10n.validXisoBadge
+                                )
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "opticaldisc.fill")
@@ -3497,7 +3761,9 @@ struct ContentView: View {
                             dataDirPath: item.godDataPath,
                             suggestedTitle: title,
                             chunkCount: max(1, item.godChunkCount),
-                            savedLabel: l10n.savedOnIphoneLabel
+                            savedLabel: l10n.savedOnIphoneLabel,
+                            cancelledLabel: godL10n.cancelledStatus,
+                            validBadge: godL10n.validXisoBadge
                         )
                     } label: {
                         Text(l10n.convertToXisoButton)
